@@ -142,6 +142,38 @@ def test_historical_equal_scores_are_excluded_from_standings_without_modificatio
     assert path.read_bytes() == before
 
 
+def test_standings_break_equal_wins_by_point_diff_before_games_played(tmp_path):
+    path = tmp_path / "scores.csv"
+    path.write_text(
+        ",".join(HEADER) + "\n"
+        "2026-09-19,1,1,An | Bruno,Casey | Dana,101,100\n"
+        "2026-09-19,1,2,An | Bruno,Casey | Dana,101,100\n"
+        "2026-09-19,1,3,Etienne | Fred,Gilbert | Hugo,101,50\n"
+        "2026-09-19,1,4,Etienne | Fred,Gilbert | Hugo,101,50\n"
+        "2026-09-19,1,5,An | Bruno,Casey | Dana,0,101\n"
+        "2026-09-19,1,6,Aster | Iris,Jon | Kian,101,50\n"
+        "2026-09-19,1,7,Aster | Iris,Jon | Kian,101,50\n"
+        "2026-09-19,1,8,Aster | Iris,Jon | Kian,100,101\n"
+        "2026-09-19,1,9,Bert | Lina,Mark | Noor,101,50\n"
+        "2026-09-19,1,10,Bert | Lina,Mark | Noor,101,51\n",
+        encoding="utf-8",
+    )
+
+    standings = compute_standings(path, play_date="2026-09-19")
+    by_player = {row["player"]: index for index, row in enumerate(standings)}
+    by_stats = {row["player"]: row for row in standings}
+
+    assert by_stats["An"]["wins"] == by_stats["Etienne"]["wins"] == 2
+    assert by_stats["An"]["games_played"] == 3
+    assert by_stats["Etienne"]["games_played"] == 2
+    assert by_stats["An"]["point_diff"] < by_stats["Etienne"]["point_diff"]
+    assert by_player["Etienne"] < by_player["An"]
+    assert by_stats["Aster"]["wins"] == by_stats["Bert"]["wins"] == 2
+    assert by_stats["Aster"]["point_diff"] == by_stats["Bert"]["point_diff"]
+    assert by_stats["Aster"]["games_played"] > by_stats["Bert"]["games_played"]
+    assert by_player["Aster"] < by_player["Bert"]
+
+
 @pytest.mark.parametrize(
     "scores",
     [(None, 20), (-1, 20), (1.5, 20), (True, 20)],

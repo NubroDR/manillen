@@ -327,8 +327,8 @@ def compute_tool_awards(standings, pool_players, minimum_games=MIN_GAMES_FOR_AWA
     ]
     eligible.sort(key=lambda row: (
         -row["wins"],
-        -row["games_played"],
         -row["point_diff"],
+        -row["games_played"],
         row["player"].casefold(),
     ))
     awards = {}

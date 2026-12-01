@@ -179,6 +179,23 @@ def test_tool_awards_use_only_eligible_pool_players_and_allow_overlap():
     ]
     awards = compute_tool_awards(standings, ["An", "Bruno", "Etienne"])
     assert awards == {"Gold": "An", "Silver": "Bruno", "RedLantern": "Bruno"}
+
+
+def test_tool_awards_use_point_diff_before_games_played():
+    standings = [
+        {"player": "An", "wins": 4, "games_played": 5, "point_diff": 10},
+        {"player": "Bruno", "wins": 4, "games_played": 4, "point_diff": 20},
+        {"player": "Etienne", "wins": 3, "games_played": 3, "point_diff": 0},
+    ]
+
+    awards = compute_tool_awards(standings, ["An", "Bruno", "Etienne"])
+
+    assert awards == {
+        "Gold": "Bruno",
+        "Silver": "An",
+        "Bronze": "Etienne",
+        "RedLantern": "Etienne",
+    }
     assert "Reserve 1*" not in awards.values()
 
 

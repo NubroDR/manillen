@@ -4,7 +4,13 @@ Een Shiny for Python-app om 2v2-manillen-tafels te organiseren voor een familie-
 
 ## Projectstatus
 
-Deze repository is de actuele basis voor de volledige NAS-applicatie en de read-only GitHub Pages-app. De schrijfbare hoofdapp staat in `app.py`; de productie-URL <https://nubrodr.github.io/Manillen/> gebruikt nog de bestaande Shinylive-app uit `mirror_app/`. De nieuwe statische mirror staat alleen op de aparte preview <https://nubrodr.github.io/manillen-preview/>; afgeronde mirrorwijzigingen worden daar na lokale validatie uitgerold zodat ze kunnen worden nagekeken. De laatste previewdeploy is commit `584f5cc` (Pages-run `41836029669`): spelerprofielen tonen compacte statistieken, uitgelijnde seizoensresultaten en geregistreerde speeldagen met locaties. Speeldagen toont W-L-resultaten pas na afloop volgens `Europe/Amsterdam`, plant een verversing op de volgende Amsterdamse middernacht en toont tot die tijd alleen de spelerslijst; ingevulde reservespelers hebben een `*`, net als Scores en Tussenstand. De preview heeft een eigen SVG-favicon; de bestaande productiepagina serveert al `favicon.ico`. Gelijke scores worden als ongeldig aangeduid en tellen niet mee in klassementen. Mobiele tabellen blijven horizontaal verschuifbaar. De oude Shinylive-worker is op het previewpad opgeruimd en de rollback/startup is in de preview gerepeteerd en gevalideerd (F1-44). Productie-`docs/` is niet aangepast en er is geen productiecutover uitgevoerd. Zie [het implementatieplan](./plans/IMPLEMENTATIEPLAN_PROFIELEN_IDS_MOBIEL_v3.md) en [het testplan](./plans/TESTPLAN_ACCEPTATIE_v3.md) voor de overdracht, open acceptatie en eerstvolgende taak.
+Deze repository is de actuele basis voor de volledige NAS-applicatie en de read-only GitHub Pages-app. De schrijfbare hoofdapp staat in `app.py`; de productie-URL <https://nubrodr.github.io/Manillen/> gebruikt nog de bestaande Shinylive-app uit `mirror_app/`.
+
+De nieuwe statische mirror staat alleen op de aparte preview <https://nubrodr.github.io/manillen-preview/>. De laatste layoutcorrectie staat in preview-commit `a9b86b9`; Pages-run [46739905114](https://github.com/NubroDR/manillen-preview/actions/runs/46739905114) slaagde na twee tijdelijke artifact-lookupfouten. De live browser bevestigde dat profielrijen compact blijven, scores ook bij reserves uitlijnen en er op 360, 375, 390, 768 en 1280 px geen pagina-overflow is. De profielcirkel is 1,5 rem; de 44×44 px tikzone verandert de rijhoogte niet. De gerichte statische suite slaagde (`17 passed`); de volledige suite vóór deze CSS-correctie slaagde (`108 passed`).
+
+Stabiele PlayerID-profielroutes zijn geïmplementeerd in bronbranch `feat/herschrijven-publieke-mirror-backend-changes-profielpaginas` (commit `fc6ad14`). De preview is opgebouwd uit de bestaande publieke snapshot; die bevat nog geen actieve ID-versie, dus de live profielen gebruiken nog naam-slugs. De feedback over verborgen reserveknoppen, Hall of Fame-profielen en de rangschikking (gewonnen, puntensaldo, aanwezigheid) is verwerkt. Productie-`docs/`, NAS-data, migratie en productiecutover zijn niet aangepast of uitgevoerd.
+
+Speeldagen toont W-L-resultaten pas na afloop volgens `Europe/Amsterdam`, plant een verversing op de volgende Amsterdamse middernacht en toont tot die tijd alleen de spelerslijst; ingevulde reservespelers hebben een `*`, net als Scores en Tussenstand. De preview heeft een eigen SVG-favicon; de bestaande productiepagina serveert al `favicon.ico`. Gelijke scores worden als ongeldig aangeduid en tellen niet mee in klassementen. Mobiele tabellen blijven horizontaal verschuifbaar. De oude Shinylive-worker is op het previewpad opgeruimd en de rollback/startup is in de preview gerepeteerd en gevalideerd (F1-44). Zie [het implementatieplan](./plans/IMPLEMENTATIEPLAN_PROFIELEN_IDS_MOBIEL_v3.md) en [het testplan](./plans/TESTPLAN_ACCEPTATIE_v3.md) voor de open acceptatiepunten.
 
 ## LLM-context en wijzigingsbasis
 
@@ -39,7 +45,7 @@ Kortom: als een wijziging "groot" is, dan is een README-update verplicht. Als ee
 - Alle ingevulde scores voor een speeldag met één knop opslaan; onvolledige spellen worden overgeslagen met een melding.
 - Een tussenstand en speeldaggeschiedenis bekijken met een seizoensfilter.
 - Historische seizoenen en de Hall of Fame bekijken.
-- Doorklikbare spelersnavigatie in de statische mirror met compacte profielpagina's, seizoensresultaten en geregistreerde speeldagen met locaties.
+- Doorklikbare spelersnavigatie in de statische mirror, ook vanuit de Hall of Fame, met compacte profielpagina's, seizoensresultaten en geregistreerde speeldagen met locaties; reserveplaatsen krijgen geen profielknop.
 - Een alleen-lezen mirror publiceren naar GitHub Pages (de productie gebruikt nog Shinylive; de statische versie staat op de aparte preview).
 
 ## Projectstructuur
@@ -204,7 +210,7 @@ De indeling gebruikt een greedy-algoritme. Het algoritme probeert meerdere start
 
 Elke tafel speelt drie unieke 2v2-combinaties. Een spel loopt tot en met 101 punten. In **Scores invoeren** worden met één knop alle volledige spellen van de geselecteerde speeldag opgeslagen; ontbrekende scores blokkeren de volledige spellen niet en worden gemeld. Opslaan vervangt dezelfde spellen op basis van datum, tafel en spelnummer, zodat herhaald opslaan geen dubbele rij maakt. Een volledig spel vereist twee niet-negatieve gehele scores.
 
-In de tussenstand worden spelers eerst gesorteerd op gewonnen spellen, daarna op aantal gespeelde spellen, vervolgens op puntensaldo en ten slotte op naam. Het puntensaldo is punten voor min punten tegen. De reservekolommen in opgeslagen scores blijven herkenbaar als reserve; de tussenstand toont de per speeldag opgeslagen reservenaam met `*` en vermeldt `* = reservespeler`. Een ingevoerde reservenaam die gelijk is aan een poolspeler geeft een waarschuwing.
+In de tussenstand worden spelers eerst gesorteerd op gewonnen spellen, daarna op puntensaldo, vervolgens op aantal gespeelde spellen en ten slotte op naam. Het puntensaldo is punten voor min punten tegen; dezelfde volgorde bepaalt de tool-seizoensprijzen. De reservekolommen in opgeslagen scores blijven herkenbaar als reserve; de tussenstand toont de per speeldag opgeslagen reservenaam met `*` en vermeldt `* = reservespeler`. Een ingevoerde reservenaam die gelijk is aan een poolspeler geeft een waarschuwing.
 
 ## Seizoenen en prijzen
 

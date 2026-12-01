@@ -133,4 +133,9 @@ def compute_standings(
     return sorted([
         {"player": player, **values, "point_diff": values["points_for"] - values["points_against"]}
         for player, values in standings.items()
-    ], key=lambda row: (-row["wins"], -row["games_played"], -row["point_diff"], row["player"].casefold()))
+    ], key=lambda row: (
+        -row["wins"],
+        -row["point_diff"],
+        -row["games_played"],
+        row["player"].casefold(),
+    ))

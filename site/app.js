@@ -62,10 +62,22 @@ function playerSlug(name) {
 
 function profileAction(name, className = "player-profile-action") {
   const display = String(name || "").trim();
-  if (!display || /^Reserve\s+\d+$/i.test(display)) {
+  if (!display || display.endsWith("*") || /^Reserve\s+\d+$/i.test(display)) {
     return element("span", "", className + " is-hidden");
   }
-  const link = element("a", "👤", className);
+  const link = element("a", undefined, className);
+  const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  icon.setAttribute("viewBox", "0 0 24 24");
+  icon.setAttribute("aria-hidden", "true");
+  icon.setAttribute("focusable", "false");
+  const head = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+  head.setAttribute("cx", "12");
+  head.setAttribute("cy", "8");
+  head.setAttribute("r", "3.25");
+  const shoulders = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  shoulders.setAttribute("d", "M5.5 20a6.5 6.5 0 0 1 13 0");
+  icon.append(head, shoulders);
+  link.append(icon);
   const slug = playerSlug(display);
   const profileRoute = playerRoutes[slug] || slug;
   link.href = `#/speler/${encodeURIComponent(profileRoute)}`;
@@ -452,6 +464,7 @@ function standingsView(data, route, params) {
     bodyRows,
     "data-table",
     rowClasses,
+    ["numeric", "", "player-profile-cell", "numeric", "numeric", "numeric", "numeric", "numeric"],
   ));
   root.append(element("p", "* = reservespeler.", "reserve-footnote"));
   return root;
@@ -577,6 +590,9 @@ function scoresTable(data, selectedDate, playerQuery) {
         cell("Score", row.team2Score, "numeric"),
       ];
     }),
+    "data-table",
+    [],
+    ["", "numeric", "numeric", "", "numeric", "", "numeric"],
   );
 }
 
@@ -606,6 +622,9 @@ function pairingsTable(playerQuery) {
       playerCell("Speler 2", row.player2),
       cell("Samen gespeeld", row.count, "numeric"),
     ]),
+    "data-table",
+    [],
+    ["", "", "numeric"],
   );
 }
 
@@ -646,7 +665,7 @@ function seasonsView(seasonData) {
     rows,
     "data-table",
     [],
-    ["", "", "", "rank-gold", "rank-silver", "rank-bronze", "rank-lantern"],
+    ["", "", "numeric", "rank-gold", "rank-silver", "rank-bronze", "rank-lantern", ""],
   );
 }
 
@@ -654,9 +673,10 @@ function hallOfFameView() {
   elements.controls.replaceChildren();
   if (!hallOfFame.length) return emptyState("Nog geen Hall of Fame-resultaten.");
   return table(
-    ["Speler", "🥇 Goud", "🥈 Zilver", "🥉 Brons", "🏮 Rode lantaarn"],
+    ["Speler", "Profiel", "🥇 Goud", "🥈 Zilver", "🥉 Brons", "🏮 Rode lantaarn"],
     hallOfFame.map((row) => [
       playerCell("Speler", row.Player),
+      profileCell(row.Player),
       cell("🥇 Goud", row.Gold, "numeric rank-gold"),
       cell("🥈 Zilver", row.Silver, "numeric rank-silver"),
       cell("🥉 Brons", row.Bronze, "numeric rank-bronze"),
@@ -664,7 +684,7 @@ function hallOfFameView() {
     ]),
     "data-table",
     [],
-    ["", "rank-gold", "rank-silver", "rank-bronze", "rank-lantern"],
+    ["", "player-profile-cell", "numeric rank-gold", "numeric rank-silver", "numeric rank-bronze", "numeric rank-lantern"],
   );
 }
 
