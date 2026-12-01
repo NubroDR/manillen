@@ -3,14 +3,23 @@ description: "Use when changing the public read-only mirror, its snapshot data, 
 name: "Public Mirror"
 applyTo:
   - "mirror_app/**"
+  - "site/**"
+  - "manillen_core/**"
+  - "generate_static_snapshot.py"
+  - "build_static_site.py"
   - "publish_mirror.py"
+  - "github_publish.py"
+  - ".github/workflows/publish-mirror.yml"
+  - ".github/workflows/deploy-pages.yml"
   - "docs/**/*.md"
 ---
 
 # Public mirror guidance
 
-- `mirror_app/` is a read-only public view; it must not modify its snapshot CSVs or provide write actions.
-- The mirror consumes the checked-in snapshot in `mirror_app/data/`, not live NAS data. Update snapshots from the repository-root `data/` through `publish_mirror.py`.
-- `publish_mirror.py` creates the Shinylive export in `docs/`. Change the source app or export script, then regenerate; do not hand-edit generated runtime files in `docs/`.
-- Keep mirror code and dependencies compatible with the Shinylive/Pyodide export. Prefer the existing pure helper modules and avoid adding dependencies without verifying export support.
-- The Pages deployment and mirror publication are separate workflows. Preserve their existing trigger and permission boundaries when changing either flow.
+- `mirror_app/` remains the current read-only Shinylive site until the static replacement passes preview, service-worker, rollback, and cutover acceptance. It must not modify its snapshot CSVs or provide write actions.
+- The new public mirror uses `site/`, `manillen_core/`, and derived JSON generated from a datastore. `github_publish.py` uploads one JSON-only `static_snapshot.zip`; never upload source CSVs, backups, or private reports through this path.
+- `publish_mirror.py` assembles either a local datastore snapshot or the uploaded archive into a new, empty output directory. The Pages workflow uses the archive and writes only generated site assets and JSON to `docs/`.
+- `docs/` is generated output. Change the source or build scripts, then regenerate through the workflow; do not hand-edit generated runtime files in `docs/`.
+- After each completed and locally validated mirror feature that changes the published site, deploy it to the separate preview repository `NubroDR/manillen-preview` at https://nubrodr.github.io/manillen-preview/ so the user can review it. This is standing user authorization; do not ask for per-deploy approval. Confirm the Pages workflow succeeds and check the preview before reporting completion.
+- Build preview data only from the already-public `mirror_app/data` snapshot or another explicitly approved public snapshot. Never publish the NAS `data/` directory, source CSVs, backups, private reports, or migration artifacts.
+- Keep preview deployment, production mirror publication, and production Pages deployment separate. Preview authorization does not authorize changing the main repository's `docs/`, publishing to production, or performing the production cutover; those still require separate explicit approval.

@@ -4,7 +4,15 @@ Een Shiny for Python-app om 2v2-manillen-tafels te organiseren voor een familie-
 
 ## Projectstatus
 
-Deze repository is de actuele, werkende basis voor de volledige NAS-applicatie en de read-only GitHub Pages-app. De hoofdapplicatie is de schrijfbare Shiny-app in `app.py`; de app in `mirror_app/` is een momentopname voor GitHub Pages. De meest recente workflow is: data wordt lokaal ingevoerd, de app bewaart en berekent de stand, en de GitHub Pages-weergave kan handmatig via GitHub Actions worden bijgewerkt.
+Deze repository is de actuele basis voor de volledige NAS-applicatie en de read-only GitHub Pages-app. De schrijfbare hoofdapp staat in `app.py`; de productie-URL <https://nubrodr.github.io/manillen/> gebruikt nog de bestaande Shinylive-app uit `mirror_app/`.
+
+De hoofdrepo is hernoemd van `NubroDR/Manillen` naar `NubroDR/manillen`. Een HTTP HEAD-controle op 2026-12-01 gaf status 200 voor de nieuwe Pages-URL en 404 voor de oude URL met hoofdletter. Dit bevestigt alleen de URL-bereikbaarheid, niet de werking van de app; er is geen productiepublicatie of cutover uitgevoerd.
+
+De nieuwe statische mirror staat alleen op de aparte preview <https://nubrodr.github.io/manillen-preview/>. De recentste previewdeploy bevat de tabelkopuitlijning: commit `55364b0` en geslaagde [Pages-run 46745532031](https://github.com/NubroDR/manillen-preview/actions/runs/46745532031). In de browser zijn alle zes tabellen op 360, 375, 390, 768 en 1280 px gecontroleerd: koppen en waarden zijn uitgelijnd en er is geen pagina-overflow. Ook de compacte profielrijen, reservescores, profielcirkel (1,5 rem) en 44×44 px tikzone zijn eerder bevestigd.
+
+Stabiele PlayerID-profielroutes zijn geïmplementeerd. Browsercontrole met alleen tijdens de test onderschepte synthetische fixtures bevestigde de ID-route, de oude alias-slug en de fallback wanneer `player-routes.json` ontbreekt. De preview gebruikt de bestaande publieke snapshot, die geen actieve ID-versie bevat; live profielen gebruiken daar dus nog naam-slugs. De feedback over verborgen reserveknoppen, Hall of Fame-profielen en de rangschikking (gewonnen, puntensaldo, aanwezigheid) is verwerkt. Productie-`docs/`, NAS-data, migratie en productiecutover zijn niet aangepast of uitgevoerd.
+
+Speeldagen toont W-L-resultaten pas na afloop volgens `Europe/Amsterdam`, plant een verversing op de volgende Amsterdamse middernacht en toont tot die tijd alleen de spelerslijst; ingevulde reservespelers hebben een `*`, net als Scores en Tussenstand. De preview heeft een eigen SVG-favicon; de bestaande productiepagina serveert al `favicon.ico`. Gelijke scores worden als ongeldig aangeduid en tellen niet mee in klassementen. Mobiele tabellen blijven horizontaal verschuifbaar. De oude Shinylive-worker is op het previewpad opgeruimd en de rollback/startup is in de preview gerepeteerd en gevalideerd (F1-44). Zie [het implementatieplan](./plans/IMPLEMENTATIEPLAN_PROFIELEN_IDS_MOBIEL_v3.md) en [het testplan](./plans/TESTPLAN_ACCEPTATIE_v3.md) voor de open acceptatiepunten.
 
 ## LLM-context en wijzigingsbasis
 
@@ -31,31 +39,45 @@ Kortom: als een wijziging "groot" is, dan is een README-update verplicht. Als ee
 - Spelers selecteren met een typeahead-selector.
 - Automatisch tafels van vier spelers indelen met zo weinig mogelijk herhaalde partners.
 - Indelingen bewaren en eerdere speeldagen bekijken of verwijderen.
+- Speeldagen tonen spelers per tafel, gerangschikt op W-L; de volledige matchups en scores staan apart in Scores.
 - Excel-scorebladen genereren vanuit een opgeslagen speeldag, met alleen het benodigde aantal reservevelden.
 - Reservenamen per speeldag opslaan en automatisch opnieuw laden; reserves krijgen een afwijkende Excel-stijl.
 - Scores voor de drie 2v2-spellen per tafel invoeren.
+- Gelijke scores worden geweigerd; bestaande gelijke uitslagen blijven ongewijzigd, tellen niet mee in klassementen en worden als ongeldig aangeduid.
 - Alle ingevulde scores voor een speeldag met één knop opslaan; onvolledige spellen worden overgeslagen met een melding.
 - Een tussenstand en speeldaggeschiedenis bekijken met een seizoensfilter.
 - Historische seizoenen en de Hall of Fame bekijken.
-- Een alleen-lezen Shinylive-app publiceren naar GitHub Pages.
+- Doorklikbare spelersnavigatie in de statische mirror, ook vanuit de Hall of Fame, met compacte profielpagina's, seizoensresultaten en geregistreerde speeldagen met locaties; reserveplaatsen krijgen geen profielknop.
+- Een alleen-lezen mirror publiceren naar GitHub Pages (de productie gebruikt nog Shinylive; de statische versie staat op de aparte preview).
 
 ## Projectstructuur
 
 ```text
 .
 ├── app.py                    # Volledige schrijfbare NAS-app.
-├── data_paths.py             # Data-directory, configureerbaar via MANILLEN_DATA_DIR.
+├── data_paths.py             # Datastore-root en fail-closed resolutie via active-version.json.
+├── manillen_core/            # Gedeelde CSV-, seizoen-, score- en referentiehelpers.
 ├── manillen_functions.py     # Indeling, paringen en scorebladlogica.
 ├── score_functions.py        # Schrijfbare scoreworkflow met gedeelde scoreberekening.
 ├── reserve_assignments.py    # Datumgebonden CRUD voor ingevulde reservenamen.
-├── github_publish.py         # Veilige GitHub Actions workflow-dispatch.
+├── github_publish.py         # Uploadt alleen afgeleide JSON en dispatcht de Pages-workflow.
+├── profile_data.py           # Read-only nulmeting voor datamigratie.
 ├── requirements.txt          # Dependencies voor de volledige app.
 ├── requirements-dev.txt      # pytest en de runtime-dependencies voor tests.
 ├── Dockerfile                # Image voor de volledige NAS-app.
 ├── docker-compose.yml        # Portainer Stack-configuratie.
-├── docker-entrypoint.sh      # Seedt een leeg /app/data-volume.
+├── docker-entrypoint.sh      # Seedt ontbrekende bestanden in MANILLEN_DATA_DIR of /app/data.
 ├── .dockerignore             # Beperkt de Docker build context.
-├── publish_mirror.py         # Snapshot kopiëren en Shinylive-export starten.
+├── publish_mirror.py         # Bouwt de statische mirror uit CSV-data of een JSON-archief.
+├── generate_static_snapshot.py # Afgeleide JSON voor de nieuwe statische mirror.
+├── build_static_site.py      # Bouwt een statische preview in een lege outputmap.
+├── migrate_ids.py            # Maakt een privé, alleen-lezen ID-migratievoorstel.
+├── stage_ids.py              # Bouwt een gevalideerde, inactieve ID-stagingversie.
+├── versioned_data.py         # Schema- en referentievalidatie voor ID-datasets.
+├── data_versions.py          # Full backup, atomische activering en rollback.
+├── rename_player.py          # Offline spelersnaam wijzigen met behoud van PlayerID.
+├── site/                     # Bronbestanden van de nieuwe vanilla-JS preview.
+├── static_snapshot.zip       # JSON-only invoerarchief voor de handmatige Pages-workflow.
 ├── data/
 │   ├── AllPlayers.csv        # Beschikbare spelers, één naam per regel.
 │   ├── pairings.csv          # Partnerhistoriek met Player1, Player2, Count.
@@ -65,11 +87,9 @@ Kortom: als een wijziging "groot" is, dan is een README-update verplicht. Als ee
 │   ├── Scorebladen.xlsx      # Leeg Excel-template.
 │   └── Scorebladen/          # Gegenereerde scorebladen; lokaal genegeerd door git.
 ├── mirror_app/
-│   ├── app.py                # Alleen-lezen Shiny-app voor publicatie.
+│   ├── app.py                # Huidige alleen-lezen Shiny-app voor publicatie.
 │   ├── data/                 # Publieke snapshot van de CSV-data.
-│   ├── data_helpers.py       # Pure geschiedenis- en paringreaders.
-│   ├── season_helpers.py     # Seizoensmigratie, awards en Hall of Fame-berekening.
-│   ├── score_helpers.py      # Pure score- en klassementberekening.
+│   ├── *_helpers.py          # Compatibiliteitsre-exports uit manillen_core/.
 │   ├── requirements.txt      # Shinylive-compatibele dependency.
 │   └── README.md             # Korte handleiding voor de GitHub Pages-app.
 ├── tests/                    # Geïsoleerde pytest-suite en tijdelijke fixtures.
@@ -103,19 +123,104 @@ pytest
 
 De tests zetten `MANILLEN_DATA_DIR` naar een tijdelijke map. `tests/`, `requirements-dev.txt` en `data/hall_of_fame_check.csv` worden niet in het Docker-image opgenomen.
 
+## Datamigratie nulmeting
+
+`profile_data.py` maakt een read-only JSON-rapport met CSV-schema's en aantallen, naamvarianten en onbekende verwijzingen, conflicterende aliassen, ongeldige of gelijke scores, drift tussen partnercounts en pairing history, en de huidige imports en CSV-routes. Het leest standaard de geconfigureerde `MANILLEN_DATA_DIR` (of `data/`) en schrijft niets naar de datastore:
+
+```powershell
+python profile_data.py
+```
+
+Namen zijn standaard weggelaten uit het rapport. Voeg `--include-names` alleen toe voor een lokale, private mappingreview; deel of publiceer die uitvoer niet. Een alternatieve datastore kan met `--data-dir <pad>` worden gecontroleerd.
+
+`migrate_ids.py` maakt de eerste alleen-lezen stap van Fase 3: een JSON-voorstel met willekeurige PlayerID's/LocationID's, aliassen, bronhashes en de datakwaliteitsbevindingen. Geef altijd een nieuwe outputlocatie buiten de datastore op:
+
+```powershell
+python migrate_ids.py --data-dir "<datastore>" --proposal-output "<private reviewmap>\manillen-id-proposal.json"
+```
+
+Het voorstel bevat namen en is dus privé. Het commando weigert de actieve datastore als uitvoerlocatie, overschrijft geen bestaand voorstel en verandert geen bronbestanden. Het voorstel blijft `pending`; niet-poolspelers en locaties krijgen geen automatische actieve status.
+
+Na een private mappingreview kan een stagingversie worden gebouwd. De reviewer moet in het voorstel alle `Active`- en `PoolMember`-statussen invullen en een aparte approval-JSON maken die exact de hash van dat voorstel noemt:
+
+```json
+{
+  "status": "approved",
+  "proposal_sha256": "<proposal_sha256 uit het reviewed voorstel>",
+  "approved_by": "<reviewer>",
+  "approved_at": "2026-11-04T12:00:00+01:00"
+}
+```
+
+De hash in het voorstel moet overeenkomen met de inhoud; iedere wijziging aan het voorstel maakt de bestaande hash ongeldig. Bewaar het reviewed voorstel als een nieuwe privé-kopie en bereken daarna de hash opnieuw:
+
+```powershell
+python -c "import json; from pathlib import Path; from migrate_ids import calculate_proposal_hash; s=Path(r'<original proposal.json>'); p=Path(r'<new reviewed proposal.json>'); d=json.loads(s.read_text(encoding='utf-8')); d['proposal_sha256']=calculate_proposal_hash(d); p.open('x', encoding='utf-8').write(json.dumps(d, ensure_ascii=False, indent=2)+'\n')"
+```
+
+Maak vervolgens de approval-JSON met deze nieuwe hash. Bewaar voorstel, approval en staging buiten de repository en de datastore. De stagingopdracht weigert een pending, gewijzigd of verouderd voorstel, overschrijft geen bestaande uitvoermap en activeert de data niet:
+
+```powershell
+python stage_ids.py --data-dir "<tijdelijke datastore>" `
+  --proposal "<private reviewmap>\proposal.json" `
+  --approval "<private reviewmap>\approval.json" `
+  --staging-output "<private stagingmap>"
+```
+
+`data_paths.py` ondersteunt `active-version.json`: zonder manifest blijft de huidige datastore-root actief; met manifest worden de negen ID-CSV's uit `versions/<active_version>/` gecontroleerd op schema's en verwijzingen. `ReferenceAdapter` is de enige laag die speler- en locatie-ID's naar namen vertaalt en omgekeerd; de domeinhelpers blijven eigenaar van hun eigen CSV-lees-/schrijfwerk. De schrijfbare Shiny-app leest en schrijft in die actieve versie en toont namen in de UI en Excel-uitvoer; legacyseizoensbronnen en scorebladbestanden blijven in de datastore-root. De snapshotgenerator en archiefopbouw lezen de actieve ID-versie en exporteren alleen namen en afgeleide JSON; deze ID-route is op tijdelijke fixtures getest. `data_versions.py` biedt full-backup en manifest-activering/rollback:
+
+```powershell
+python data_versions.py activate --data-dir "<testdatastore>" `
+  --staging "<private stagingmap>" `
+  --backup-output "<nieuwe externe backupmap>" --confirm
+python data_versions.py rollback --data-dir "<testdatastore>" `
+  --backup-output "<nieuwe externe rollback-backupmap>"
+```
+
+De backup is een unieke, geverifieerde kopie van de volledige datastore. Activering kopieert een gevalideerde stagingversie naar `versions/` en wijzigt daarna alleen `active-version.json` via een tijdelijke file en atomische replace; vóór die replace blijft de vorige versie actief. Rollback weigert standaard als bestanden sinds activering zijn veranderd en rapporteert de rij-aantallen; `--confirm-data-loss` is vereist om die wijzigingen bewust te laten vallen. Oude versies worden nooit verwijderd.
+
+Een speler hernoemen kan alleen met een actieve, ongewijzigde ID-versie. Het offline commando maakt een nieuwe versie, bewaart de oude naam als alias, maakt eerst een volledige externe backup en activeert daarna atomisch. PlayerID en historische verwijzingen blijven gelijk; reeds gegenereerde Excelbestanden worden niet aangepast. De snapshotgenerator houdt profiel-URLs op basis van de oude naam beschikbaar:
+
+```powershell
+python rename_player.py --data-dir "<testdatastore>" `
+  --player-id "plr_abcde" `
+  --new-name "Nieuwe naam" `
+  --backup-output "<nieuwe externe backupmap>"
+```
+
+De backupmap moet nog niet bestaan en buiten de datastore en repository liggen. Controleer de nieuwe versie en genereer daarna de publieke snapshot opnieuw; voer dit commando uitsluitend op een tijdelijke testdatastore uit totdat de volledige Fase 4-acceptatie en aparte productiegoedkeuring zijn afgerond.
+
+**Niet op de echte NAS-datastore toepassen.** De hoofdapp, scorebladexport en snapshot-/archiefopbouw zijn op tijdelijke fixtures met een actieve ID-versie getest, maar de volledige Fase 4-acceptatie en productievalidatie zijn nog open. Productieactivatie blijft geblokkeerd totdat de volledige regressie- en acceptatiesuite, deployment-/rollbackcontrole en aparte migratiegoedkeuring gereed zijn. Gebruik deze commando's nu alleen met tijdelijke testdata.
+
+## Statische mirror-preview (preview live; productiecutover open)
+
+De berekeningen voor de NAS-app en generator staan nu in `manillen_core/`; de oude `mirror_app/*_helpers.py`-imports blijven als compatibiliteitsshims bestaan. `generate_static_snapshot.py` maakt alleen afgeleide JSON en `build_static_site.py` assembleert die met de statische bronbestanden uit `site/`. Beide schrijven uitsluitend naar een expliciet opgegeven, lege outputmap. Gebruik voor tests een tijdelijke datastore:
+
+```powershell
+$env:MANILLEN_DATA_DIR = "<tijdelijke fixturemap>"
+python build_static_site.py --output "<nieuwe lege previewmap>"
+python -m http.server --directory "<previewmap>" 8000
+```
+
+`github_publish.py` genereert op de NAS een afgeleide JSON-snapshot en uploadt die als één `static_snapshot.zip`; de bron-CSV's worden niet door deze nieuwe knopstroom geüpload. De handmatige `publish-mirror.yml`-workflow assembleert het archief met `publish_mirror.py` naar `docs/`, zonder Shinylive-installatie. Deze hoofdrepo-workflow is voorbereid maar nog niet uitgevoerd. Preview-, service-worker- en rollbackacceptatie zijn op de aparte preview afgerond; de productie blijft de huidige Shinylive-export tot de resterende productieacceptatie en cutover expliciet zijn goedgekeurd.
+
+In De statische mirror toont W-L-resultaten op Speeldagen pas na afloop van de speeldag in de tijdzone `Europe/Amsterdam`; de pagina ververst de status bij een datumwissel. Tot die tijd toont de tafel de spelerslijst zonder uitslagen. Na afloop staan de spelers verticaal gerangschikt op W-L; ingevulde reservespelers krijgen, net als in Scores en de Tussenstand, een `*` achter hun naam. Tussenstand en Scores filteren per seizoen (zonder optie voor alle seizoenen); Seizoenen toont één overzichtsrij per seizoen en linkt naar de speeldagen wanneer die beschikbaar zijn. Mobiele tabellen blijven tabellen en kunnen horizontaal worden verschoven zonder pagina-overflow.
+
 ## Tafelindeling en scores
 
 De indeling gebruikt een greedy-algoritme. Het algoritme probeert meerdere startvolgordes, vormt telkens de best mogelijke groep van vier en minimaliseert eerst de meest herhaalde paring in de configuratie. Daarna gebruikt het het aantal herhaalde paringen en de totale paringtelling als tie-breakers. Reservespelers worden toegevoegd wanneer het aantal aanwezigen geen veelvoud van vier is; twee reservespelers komen niet samen aan één tafel.
 
 Elke tafel speelt drie unieke 2v2-combinaties. Een spel loopt tot en met 101 punten. In **Scores invoeren** worden met één knop alle volledige spellen van de geselecteerde speeldag opgeslagen; ontbrekende scores blokkeren de volledige spellen niet en worden gemeld. Opslaan vervangt dezelfde spellen op basis van datum, tafel en spelnummer, zodat herhaald opslaan geen dubbele rij maakt. Een volledig spel vereist twee niet-negatieve gehele scores.
 
-In de tussenstand worden spelers eerst gesorteerd op gewonnen spellen, daarna op aantal gespeelde spellen, vervolgens op puntensaldo en ten slotte op naam. Het puntensaldo is punten voor min punten tegen. De reservekolommen in opgeslagen scores blijven herkenbaar als reserve; de tussenstand toont de per speeldag opgeslagen reservenaam met `*` en vermeldt `* = reservespeler`. Een ingevoerde reservenaam die gelijk is aan een poolspeler geeft een waarschuwing.
+In de tussenstand worden spelers eerst gesorteerd op gewonnen spellen, daarna op puntensaldo, vervolgens op aantal gespeelde spellen en ten slotte op naam. Het puntensaldo is punten voor min punten tegen; dezelfde volgorde bepaalt de tool-seizoensprijzen. De reservekolommen in opgeslagen scores blijven herkenbaar als reserve; de tussenstand toont de per speeldag opgeslagen reservenaam met `*` en vermeldt `* = reservespeler`. Een ingevoerde reservenaam die gelijk is aan een poolspeler geeft een waarschuwing.
 
 ## Seizoenen en prijzen
 
 `data/seasons.csv` is het register van tool-seizoenen met uitsluitend `Season`, `SeasonNumber`, `SeasonStartYear` en `Status`. Een nieuwe speeldag krijgt standaard het actieve seizoen, maar het seizoen is vóór het bewaren te kiezen. `pairings_history.csv` bewaart `Season` en `Location` per tafelrij; oude bestanden krijgen deze kolommen veilig toegevoegd en een ontbrekend seizoen wordt als `2026-2027` gelezen. De locatie is te kiezen uit eerder gebruikte locaties of als nieuwe locatie in te voeren, en verschijnt op de tabbladen **Speeldagen** en **Seizoenen**.
 
 Bij de eerste migratie wordt vóór wijziging van `pairings_history.csv` verplicht één backup gemaakt als `pairings_history.csv.bak-pre-seasons`; een bestaande backup wordt nooit overschreven. De migratie schrijft eerst naar een tijdelijk bestand en vervangt het origineel alleen na een geslaagde write. De startup kopieert ontbrekende seedbestanden naar `/app/data`, maar vervangt geen bestaande bestanden.
+
+De Docker-entrypoint seedt alleen bestanden die ontbreken in `MANILLEN_DATA_DIR` (standaard `/app/data`); bestaande bestanden en versiebestanden worden niet overschreven. Zonder `MANILLEN_DATA_DIR` is de standaard NAS-mount via Compose `/app/data`.
 
 **Maak vóór de eerste redeploy handmatig een volledige kopie van `/volume1/manillen_data` naar een veilige backup-locatie.** De automatische historybackup is aanvullend en vervangt deze NAS-backup niet.
 
@@ -140,50 +245,49 @@ Open de app lokaal of via Tailscale op `http://<nas-hostnaam>:8080`.
 
 De lokale `docker run`-voorbeeldopdracht gebruikt een Docker-volume met de naam `manillen_data`. De NAS-configuratie in `docker-compose.yml` gebruikt daarentegen een bind mount van `/volume1/manillen_data` naar `/app/data`; zorg dat deze map op de NAS bestaat en schrijfbaar is. Bij een eerste start kopieert de entrypoint alleen ontbrekende basisbestanden naar `/app/data`, waaronder `Scorebladen.xlsx` en de twee historische seizoensbronnen. Bestaande CSV’s en scorebladen worden nooit overschreven. Gegenereerde scorebladen blijven samen met de datastore in de gemounte map staan.
 
-Maak in Portainer een Stack from Git repository met deze repository. De stack gebruikt `docker-compose.yml`, bouwt vanuit de repository-root, gebruikt containernaam `manillen`, restartbeleid `unless-stopped` en mount `/volume1/manillen_data:/app/data`. Er wordt geen volledige repository in de container gemount.
+Maak in Portainer een Stack from Git repository met deze repository. De stack gebruikt `docker-compose.yml`, bouwt vanuit de repository-root, gebruikt containernaam `manillen`, restartbeleid `unless-stopped` en mount `/volume1/manillen_data:/app/data`. Er wordt geen volledige repository in de container gemount. De NAS-deployment wordt handmatig beheerd in Portainer: haal de gewenste GitHub-code op en voer **Pull and redeploy** (of de equivalente Stack-update/redeploy) uit. Portainer bouwt daarmee de image op de NAS opnieuw; een lokale Docker-installatie of lokale imagebuild is voor deze deploymentprocedure niet nodig.
 
-Beperk de toegang tot het lokale netwerk of gebruik Tailscale om de NAS-app privé te bereiken. De app gebruikt absolute paden vanuit de projectcode en blijft daardoor onafhankelijk van de working directory. Na een nieuwe GitHub-versie kies je in Portainer **Pull and redeploy** of voer je een stack-update/redeploy uit, zodat de image opnieuw wordt gebouwd; `/app/data` blijft behouden.
+Beperk de toegang tot het lokale netwerk of gebruik Tailscale om de NAS-app privé te bereiken. De app gebruikt absolute paden vanuit de projectcode en blijft daardoor onafhankelijk van de working directory. Na een nieuwe GitHub-versie haal je die in Portainer op en kies je **Pull and redeploy** of voer je de stack-update/redeploy uit, zodat de image opnieuw wordt gebouwd; `/app/data` blijft behouden. Deze handmatige NAS-redeploy is de deploymentacceptatie. Een Docker-build op de ontwikkelmachine is geen vereiste; de NAS-redeploy zelf is in deze ontwikkelomgeving niet uitgevoerd.
 
 De volledige NAS-app en de read-only GitHub Pages-app zijn aparte deployments. De Docker-container voert alleen `app.py` uit en draait `mirror_app/` niet als viewer.
 
-### NAS -> GitHub Pages publiceren
+### NAS -> GitHub Pages-publicatie voorbereiden
 
-In de NAS-app staat in het tabblad Geschiedenis de knop **Publiceer data**. Deze knop start de GitHub Actions-workflow via GitHub’s `workflow_dispatch` API. De workflow voert daarna zelf `publish_mirror.py` uit, commit de nieuwe momentopname en werkt GitHub Pages bij. Een succesmelding betekent dus alleen dat de workflow is gestart; GitHub Pages kan daarna nog enige tijd nodig hebben.
+In de NAS-app staat in het tabblad Geschiedenis de knop **Publiceer data**. De nieuwe code genereert eerst lokaal een afgeleide JSON-snapshot, verpakt alleen JSON in `static_snapshot.zip`, uploadt dat ene bestand via de GitHub Contents API en start daarna de workflow via `workflow_dispatch`. De workflow assembleert de statische site, vervangt `docs/` in de workflow-checkout en commit alleen de gegenereerde site. Een succesmelding betekent alleen dat de workflow is gestart; GitHub Pages kan daarna nog enige tijd nodig hebben.
 
-De publieke projectsite staat op `https://nubrodr.github.io/Manillen/`. De URL `https://nubrodr.github.io/` is alleen de gebruikerssite van GitHub en verwijst niet automatisch naar deze repository.
+De publieke projectsite staat op `https://nubrodr.github.io/manillen/`. De URL `https://nubrodr.github.io/` is alleen de gebruikerssite van GitHub en verwijst niet automatisch naar deze repository.
 
 Stel in Portainer de volgende environment variables in voor de container:
 
-- `GITHUB_TOKEN`: verplicht; een token met voldoende rechten om de geconfigureerde workflow te dispatchen.
+- `GITHUB_TOKEN`: verplicht; een token met Contents write- en Actions write-rechten op de repository.
 - `GITHUB_REPOSITORY`: verplicht, in de vorm `owner/repository`.
 - `GITHUB_WORKFLOW`: verplicht; voor de meegeleverde workflow is dit `publish-mirror.yml`.
 - `GITHUB_REF`: optioneel; de ref waarop de workflow dispatcht, standaard `main`.
 
-De meegeleverde workflow staat in `.github/workflows/publish-mirror.yml` en kan handmatig of via de NAS-knop worden gestart. De token wordt uitsluitend uit de environment gelezen en wordt nooit in de UI, logs of foutmeldingen getoond. De NAS-app voert zelf geen `publish_mirror.py` uit en maakt geen Git-commit. De volledige flow is:
+De meegeleverde workflow staat in `.github/workflows/publish-mirror.yml` en kan handmatig of via de NAS-knop worden gestart. De token wordt uitsluitend uit de environment gelezen en wordt nooit in de UI, logs of foutmeldingen getoond. De NAS-app commit niets; de workflow commit alleen de statische uitvoer. De volledige nieuwe flow is:
 
 ```text
-NAS-knop -> GitHub API -> workflow_dispatch -> publish_mirror.py -> GitHub commit -> GitHub Pages
+NAS-knop -> JSON-generator -> static_snapshot.zip -> GitHub API -> workflow_dispatch
+         -> statische sitebouw -> docs-commit -> GitHub Pages
 ```
 
-`data/seasons_history.csv`, `data/seasons_playdays_legacy.csv` en `data/hall_of_fame_check.csv` zijn opgenomen in Git en worden niet genegeerd, zodat ze beschikbaar zijn in de Portainer Stack-from-Git-build. De Hall-of-Fame-check is alleen voor tests; hij wordt niet naar GitHub Pages geüpload.
+`data/seasons_history.csv`, `data/seasons_playdays_legacy.csv` en `data/hall_of_fame_check.csv` zijn opgenomen in Git en worden niet genegeerd, zodat ze beschikbaar zijn in de Portainer Stack-from-Git-build. De Hall-of-Fame-check is alleen voor tests; hij komt niet in de JSON-snapshot of Pages-uitvoer.
 
-## Read-only GitHub Pages-app
+## Read-only GitHub Pages-mirror
 
-`mirror_app/` toont Geschiedenis, Tussenstand, Parenhistoriek, Seizoenen en Hall of Fame. Er zijn geen formulieren, score-invoer, indelingsknoppen of verwijderacties. De CSV’s in `mirror_app/data/` zijn een momentopname en worden niet live van de NAS gelezen. Op mobiel staat de navigatie sticky bovenaan met een hamburgerknop; de tabbladen klappen verticaal uit.
+De huidige live site gebruikt nog de read-only Shinylive-app uit `mirror_app/`; de CSV’s in `mirror_app/data/` zijn een momentopname en worden niet live van de NAS gelezen. De nieuwe vanilla-JS mirror heeft zes routes en consumeert alleen afgeleide JSON. Spelerprofielen gebruiken stabiele PlayerID-routes (`players/<PlayerID>.json`); `player-routes.json` vertaalt zichtbare naam-slugs naar die routes. Oude naam-slugprofielen blijven als compatibiliteitsbestanden beschikbaar, inclusief slugs uit goedgekeurde aliassen. PlayerID's komen daardoor alleen in routebestanden en bestandsnamen voor, niet in de weergegeven spelersnamen of statistiekpayloads; ongekoppelde historische namen behouden hun slugroute. De statische site biedt standaard een lichte weergave, met een licht/donker-toggle die de keuze in de browser onthoudt; klassementmedailles en awardkolommen hebben bijpassende emoji's en kleuraccenten. CSS- en JavaScript-URL's gebruiken naast de snapshot-ID een fingerprint van de site-assets, zodat een vormgevingsupdate ook zichtbaar wordt wanneer de openbare JSON-snapshot niet is gewijzigd. De site is als preview gedeployed op <https://nubrodr.github.io/manillen-preview/>. De Pages-workflow past `prepare_legacy_pages.py` alleen toe op het deployment-artifact: statische exports blijven ongewijzigd; een legacy Shinylive-export registreert de service worker, wacht op activatie en herlaadt eenmaal als de pagina nog niet wordt bestuurd. De preview-rollback is in dezelfde browsercontext met een verse eerste load geslaagd zonder JavaScript- of consolefouten. De eerder vastgelegde rollbacktest verwijderde de worker voor `/manillen-preview/` en liet de toenmalige productie-worker onder `/Manillen/` staan; dit was vóór de repohernoeming. Productie-inhoud is niet gepubliceerd en de cutover blijft apart.
 
-Werk de snapshot en GitHub Pages-export bij vanuit de repository-root:
+Maak een lokale preview met een geïsoleerde datastore en een nieuwe, lege uitvoermap:
 
 ```powershell
-pip install -r mirror_app/requirements.txt
-python publish_mirror.py
-git add .
-git commit -m "Update Manillen Pages-app"
-git push
+$env:MANILLEN_DATA_DIR = "<tijdelijke fixturemap>"
+python build_static_site.py --data-dir $env:MANILLEN_DATA_DIR --output "<nieuwe lege previewmap>"
+python -m http.server --directory "<previewmap>" 8000
 ```
 
-Het script kopieert `AllPlayers.csv`, pairing-, score- en reservegegevens, `seasons.csv`, `seasons_history.csv` en `seasons_playdays_legacy.csv` indien aanwezig naar `mirror_app/data/`, en voert `shinylive export mirror_app docs` uit. De Pages-app gebruikt deze snapshot voor seizoensfilters, historische tabbladen en reserveweergave. `hall_of_fame_check.csv` wordt niet gepubliceerd. Git-commando’s blijven bewust handmatig.
+`publish_mirror.py --snapshot-archive static_snapshot.zip --output "<nieuwe lege uitvoermap>"` assembleert hetzelfde JSON-only snapshotarchief als de workflow. Gebruik voor een NAS-datastore geen handmatige publicatie naar Pages als vervanging voor de acceptatie- en cutoverstappen in de plannen.
 
-GitHub Pages wordt gedeployed door `.github/workflows/deploy-pages.yml`. Na een push naar `main` is de publieke projectsite beschikbaar op `https://nubrodr.github.io/Manillen/`.
+GitHub Pages wordt gedeployed door `.github/workflows/deploy-pages.yml`. Na een push naar `main` is de publieke projectsite beschikbaar op `https://nubrodr.github.io/manillen/`.
 
 Lokaal testen kan met:
 

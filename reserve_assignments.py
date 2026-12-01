@@ -5,7 +5,12 @@ from datetime import date
 from pathlib import Path
 
 from data_paths import DATA_DIR
-from mirror_app.data_helpers import load_pairing_history
+from manillen_core.data_helpers import load_pairing_history
+from manillen_core.reference_adapter import ReferenceAdapter
+from manillen_core.reference_helpers import (
+    is_reserve_reference,
+    reserve_reference_token,
+)
 
 
 DEFAULT_ASSIGNMENTS_FILE = DATA_DIR / "reserve_assignments.csv"
@@ -23,8 +28,12 @@ def reserve_name_matches_pool(name, pool_players):
 
 def resolve_reserve_name(player, assignments):
     """Resolve a reserve slot to its entered name, preserving unknown slots."""
-    if str(player).casefold().startswith("reserve "):
-        return assignments.get(player, player)
+    if is_reserve_reference(player):
+        slot = reserve_reference_token(player)
+        number = slot.split(":", 1)[1]
+        return assignments.get(player, assignments.get(
+            slot, assignments.get(f"Reserve {number}", player)
+        ))
     return player
 
 
@@ -43,7 +52,7 @@ def required_reserve_count(play_date, history_filename):
         player
         for _, players in tables
         for player in players
-        if not player.casefold().startswith("reserve ")
+        if not is_reserve_reference(player)
     }
     return (-len(participants)) % 4
 
@@ -54,15 +63,21 @@ def get_reserve_assignments(play_date, assignments_filename=DEFAULT_ASSIGNMENTS_
     path = Path(assignments_filename)
     if not path.exists():
         return {}
+    adapter = ReferenceAdapter.for_data_file(path)
     assignments = {}
     with path.open("r", encoding="utf-8", newline="") as file:
         for row in csv.DictReader(file):
             if row.get("Date") != selected_date:
                 continue
             slot = row.get("Slot", "").strip()
-            name = row.get("Name", "").strip()
-            if slot and name:
-                assignments[slot] = name
+            reference = (row.get("PlayerID") or row.get("Name") or "").strip()
+            if slot and reference:
+                reserve_slot = reserve_reference_token(slot)
+                display_slot = (
+                    f"Reserve {reserve_slot.split(':', 1)[1]}"
+                    if reserve_slot else slot
+                )
+                assignments[display_slot] = adapter.player_name(reference)
     return assignments
 
 
@@ -74,22 +89,31 @@ def save_reserve_assignments(
     """Replace all reserve assignments for one date and return the file path."""
     selected_date = _date_value(play_date)
     path = Path(assignments_filename)
+    adapter = ReferenceAdapter.for_data_file(path)
+    headers = ("Date", "Slot", "PlayerID") if adapter.is_versioned else ASSIGNMENT_HEADERS
     rows = []
     if path.exists():
         with path.open("r", encoding="utf-8", newline="") as file:
             rows = [
-                {header: row.get(header, "") for header in ASSIGNMENT_HEADERS}
+                {header: row.get(header, "") for header in headers}
                 for row in csv.DictReader(file)
                 if row.get("Date") != selected_date
             ]
     for slot, name in sorted(assignments.items()):
         clean_name = str(name).strip()
         if clean_name:
-            rows.append({"Date": selected_date, "Slot": str(slot), "Name": clean_name})
+            stored_slot = adapter.player_id(slot) if adapter.is_versioned else str(slot)
+            stored_player = adapter.player_id(clean_name)
+            value_column = "PlayerID" if adapter.is_versioned else "Name"
+            rows.append({
+                "Date": selected_date,
+                "Slot": stored_slot,
+                value_column: stored_player,
+            })
     rows.sort(key=lambda row: (row["Date"], row["Slot"]))
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="") as file:
-        writer = csv.DictWriter(file, fieldnames=ASSIGNMENT_HEADERS)
+        writer = csv.DictWriter(file, fieldnames=headers)
         writer.writeheader()
         writer.writerows(rows)
     return str(path)
