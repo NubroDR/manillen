@@ -4,6 +4,12 @@
 
 **Basisregel voor alle tests:** gebruik uitsluitend tijdelijke testdata (`MANILLEN_DATA_DIR`); de echte `data/` blijft ongewijzigd.
 
+### Voortgang Fase 5 profielstatistieken (2026-12-02)
+
+- **Geautomatiseerd geslaagd:** F5-10 (incl. totaal speeldagen), F5-11 (UI toont "niet beschikbaar"; JSON houdt `winRate` 0.0 zonder nulls), F5-12, F5-13 (plaats alleen met eigen uitslagen), F5-20, F5-22, F5-23, F5-24 en F5-25 (statische controle). Handberekende fixtures in `tests/test_profile_helpers.py`; snapshottest controleert plaats, rankingverloop, recente vorm, partners en de lege status.
+- **Browser (lokaal, Playwright met request-interceptie):** F5-05, F5-21, F5-26 en MOB-01 voor alle 24 profielen uit de publieke snapshot op 360/375/390/768/1280 px; geen consolefouten. MOB-13 gedeeltelijk: waarden staan als labels in de grafiek en er is een tabelalternatief; aparte tik-/focusinteractie is niet gebouwd.
+- Volledige suite: `114 passed, 1 skipped`.
+
 ### Voortgang repohernoeming (2026-12-01)
 
 - De hoofdrepo is hernoemd naar `NubroDR/manillen`; de canonieke Pages-URL is nu `https://nubrodr.github.io/manillen/`. Een HTTP HEAD-controle gaf 200 op deze URL en 404 op de oude URL `https://nubrodr.github.io/Manillen/`. Dit controleert alleen bereikbaarheid, niet de app of service-workerstatus.

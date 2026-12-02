@@ -624,7 +624,37 @@ def test_snapshot_generates_player_profile_files_and_allows_them_in_site_output(
         {"date": "2025-10-04", "locations": ["Gent"]}
     ]
 
+    # 2025-2026: Bruno 2W +121, Freddy 2W +41, An 2W -19, Etienne 0W.
+    assert profile["playdaysAttended"] == 2
+    assert old_season["rank"] == 3
+    assert old_season["rankedPlayers"] == 4
+    assert profile["rankingHistory"] == [
+        {"season": "2025-2026", "date": "2025-10-04", "rank": 3, "rankedPlayers": 4},
+        {"season": "2026-2027", "date": "2026-05-16", "rank": 1, "rankedPlayers": 4},
+    ]
+    assert profile["recentForm"] == [
+        {"date": "2026-05-16", "wins": 1, "losses": 0},
+        {"date": "2025-10-04", "wins": 2, "losses": 1},
+    ]
+    assert profile["perfectTables"] == 0
+    assert [row["partner"] for row in profile["partners"]] == [
+        "Bruno", "Freddy", "Etienne",
+    ]
+    assert profile["awards"] == [{"award": "Bronze", "count": 1}]
+
+    empty_profile = files["players/zoe.json"]
+    assert empty_profile["gamesPlayed"] == 0
+    assert empty_profile["seasons"] == []
+    assert empty_profile["rankingHistory"] == []
+    assert empty_profile["recentForm"] == []
+    assert empty_profile["partners"] == []
+
     reserve_profile = files["players/freddy.json"]
+    reserve_season = next(
+        season for season in reserve_profile["seasons"] if season["season"] == "2026-2027"
+    )
+    # Played only as an assigned reserve: no own seat, so no season place.
+    assert "rank" not in reserve_season
     new_season = next(
         season for season in reserve_profile["seasons"] if season["season"] == "2026-2027"
     )
@@ -873,3 +903,18 @@ def test_frontend_uses_safe_text_rendering_and_mobile_accessible_controls():
     assert "prefers-reduced-motion: reduce" in styles
     assert "@media (min-width: 901px)" in styles
     assert "grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr))" in styles
+
+
+def test_profile_view_has_positive_tone_and_safe_zero_game_rate():
+    root = Path(__file__).resolve().parents[1]
+    app = (root / "site" / "app.js").read_text(encoding="utf-8").casefold()
+
+    # F5-25: no stigmatising labels on profiles.
+    assert "nemesis" not in app
+    assert "slechtste" not in app
+    # F5-11: win percentage is derived from counts and never divides by zero.
+    assert 'const notavailable = "niet beschikbaar"' in app
+    assert "games > 0 ?" in app
+    # F5-21: ranking chart is inline SVG with a table alternative.
+    assert 'role: "img"' in app
+    assert '"toon als tabel"' in app

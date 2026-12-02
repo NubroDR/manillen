@@ -96,7 +96,12 @@ def compute_standings(
             }
             for playday, playday_assignments in assignments.items()
         }
+    return standings_from_rows(scores, assignments)
 
+
+def standings_from_rows(scores, assignments=None):
+    """Rank already-loaded score rows; assignments maps date -> slot -> name."""
+    assignments = assignments or {}
     standings = defaultdict(lambda: {"games_played": 0, "wins": 0, "points_for": 0, "points_against": 0})
     for row in scores:
         if not is_valid_game_score(row["Team1Score"], row["Team2Score"]):
@@ -121,9 +126,9 @@ def compute_standings(
 
         team1 = [assigned_player(name) for name in team1]
         team2 = [assigned_player(name) for name in team2]
-        scores = (row["Team1Score"], row["Team2Score"])
+        game_scores = (row["Team1Score"], row["Team2Score"])
         for team_index, team in enumerate((team1, team2)):
-            points_for, points_against = scores[team_index], scores[1 - team_index]
+            points_for, points_against = game_scores[team_index], game_scores[1 - team_index]
             for player in team:
                 item = standings[player]
                 item["games_played"] += 1

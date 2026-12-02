@@ -48,6 +48,7 @@ Kortom: als een wijziging "groot" is, dan is een README-update verplicht. Als ee
 - Een tussenstand en speeldaggeschiedenis bekijken met een seizoensfilter.
 - Historische seizoenen en de Hall of Fame bekijken.
 - Doorklikbare spelersnavigatie in de statische mirror, ook vanuit de Hall of Fame, met compacte profielpagina's, seizoensresultaten en geregistreerde speeldagen met locaties; reserveplaatsen krijgen geen profielknop.
+- Spelersprofielen tonen aantal speeldagen, W-L, winstpercentage ("niet beschikbaar" bij 0 spellen), saldo, 3-0-tafels, Hall-of-Fame-prijzen, plaats per seizoen, rankingverloop (inline SVG met tabel), recente vorm over de laatste vijf speeldagen en een partneroverzicht. Alles wordt in Python berekend (`manillen_core/profile_helpers.py`); spellen als ingevulde reserve tellen niet mee voor het eigen profiel.
 - Een alleen-lezen mirror publiceren naar GitHub Pages (de productie gebruikt nog Shinylive; de statische versie staat op de aparte preview).
 
 ## Projectstructuur
@@ -56,7 +57,7 @@ Kortom: als een wijziging "groot" is, dan is een README-update verplicht. Als ee
 .
 ├── app.py                    # Volledige schrijfbare NAS-app.
 ├── data_paths.py             # Datastore-root en fail-closed resolutie via active-version.json.
-├── manillen_core/            # Gedeelde CSV-, seizoen-, score- en referentiehelpers.
+├── manillen_core/            # Gedeelde CSV-, seizoen-, score-, profiel- en referentiehelpers.
 ├── manillen_functions.py     # Indeling, paringen en scorebladlogica.
 ├── score_functions.py        # Schrijfbare scoreworkflow met gedeelde scoreberekening.
 ├── reserve_assignments.py    # Datumgebonden CRUD voor ingevulde reservenamen.

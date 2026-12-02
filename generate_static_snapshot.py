@@ -21,6 +21,15 @@ from manillen_core.score_helpers import (
     is_valid_game_score,
     load_scores,
 )
+from manillen_core.profile_helpers import (
+    cumulative_season_standings,
+    partner_overview,
+    perfect_tables,
+    player_games,
+    ranking_history,
+    recent_form,
+    standing_position,
+)
 from manillen_core.reference_adapter import ReferenceAdapter
 from manillen_core.reference_helpers import is_reserve_reference
 from manillen_core.season_helpers import (
@@ -50,7 +59,15 @@ def _team_players(value):
     return [token.strip() for token in str(value).split("|") if token.strip()]
 
 
-def _player_profile(name, season_by_date, hall_of_fame, scores, all_history, assignments):
+def _player_profile(
+    name,
+    season_by_date,
+    hall_of_fame,
+    scores,
+    all_history,
+    assignments,
+    cumulative_standings,
+):
     seasons = {}
     total = {
         "wins": 0,
@@ -92,40 +109,17 @@ def _player_profile(name, season_by_date, hall_of_fame, scores, all_history, ass
         if row.get("Location"):
             locations.add(row["Location"])
 
-    for row in scores:
-        if not is_valid_game_score(row["Team1Score"], row["Team2Score"]):
-            continue
-        team1_players = _team_players(row["Team1Players"])
-        team2_players = _team_players(row["Team2Players"])
-        if name not in team1_players and name not in team2_players:
-            continue
-        season = season_by_date.get(row["Date"], "onbekend")
-        entry = season_entry(season)
-        team1_score = int(row["Team1Score"])
-        team2_score = int(row["Team2Score"])
-        if name in team1_players:
-            entry["pointsFor"] += team1_score
-            entry["pointsAgainst"] += team2_score
-            if team1_score > team2_score:
-                entry["wins"] += 1
-            else:
-                entry["losses"] += 1
-        else:
-            entry["pointsFor"] += team2_score
-            entry["pointsAgainst"] += team1_score
-            if team2_score > team1_score:
-                entry["wins"] += 1
-            else:
-                entry["losses"] += 1
-        entry["gamesPlayed"] += 1
-        total["gamesPlayed"] += 1
-        total["pointsFor"] += team1_score if name in team1_players else team2_score
-        total["pointsAgainst"] += team2_score if name in team1_players else team1_score
-        if (name in team1_players and team1_score > team2_score) or (name in team2_players and team2_score > team1_score):
-            total["wins"] += 1
-        else:
-            total["losses"] += 1
+    games = player_games(name, scores)
+    for game in games:
+        entry = season_entry(season_by_date.get(game["date"], "onbekend"))
+        for target in (entry, total):
+            target["gamesPlayed"] += 1
+            target["wins" if game["won"] else "losses"] += 1
+            target["pointsFor"] += game["pointsFor"]
+            target["pointsAgainst"] += game["pointsAgainst"]
+
     season_rows = []
+    attended_dates = set()
     for season, values in sorted(seasons.items(), key=lambda item: item[0]):
         games_played = values["gamesPlayed"]
         playdays = [
@@ -135,7 +129,8 @@ def _player_profile(name, season_by_date, hall_of_fame, scores, all_history, ass
             }
             for play_date, locations in sorted(values["playdays"].items())
         ]
-        season_rows.append({
+        attended_dates.update(values["playdays"])
+        season_row = {
             "season": season,
             "gamesPlayed": games_played,
             "wins": values["wins"],
@@ -146,10 +141,19 @@ def _player_profile(name, season_by_date, hall_of_fame, scores, all_history, ass
             "winRate": round(values["wins"] / games_played, 3) if games_played else 0.0,
             "playdaysAttended": len(playdays),
             "playdays": playdays,
-        })
+        }
+        season_standings = cumulative_standings.get(season)
+        if season_standings:
+            final_standings = season_standings[-1][1]
+            place = standing_position(final_standings, name)
+            if place is not None:
+                season_row["rank"] = place
+                season_row["rankedPlayers"] = len(final_standings)
+        season_rows.append(season_row)
     return {
         "name": name,
         "slug": _player_slug(name),
+        "playdaysAttended": len(attended_dates),
         "gamesPlayed": total["gamesPlayed"],
         "wins": total["wins"],
         "losses": total["losses"],
@@ -157,8 +161,12 @@ def _player_profile(name, season_by_date, hall_of_fame, scores, all_history, ass
         "pointsAgainst": total["pointsAgainst"],
         "pointDiff": total["pointsFor"] - total["pointsAgainst"],
         "winRate": round(total["wins"] / total["gamesPlayed"], 3) if total["gamesPlayed"] else 0.0,
+        "perfectTables": perfect_tables(games),
         "awards": awards,
         "seasons": season_rows,
+        "rankingHistory": ranking_history(name, cumulative_standings),
+        "recentForm": recent_form(games),
+        "partners": partner_overview(games, assignments),
     }
 
 
@@ -471,6 +479,24 @@ def build_snapshot(data_dir):
     all_season_payload["awards"] = {
         field: "" for field in ("Gold", "Silver", "Bronze", "RedLantern")
     }
+    cumulative_standings = cumulative_season_standings(
+        all_scores,
+        season_by_date,
+        set(current_seasons),
+        assignments,
+    )
+
+    def build_profile(player_name):
+        return _player_profile(
+            player_name,
+            season_by_date,
+            hall_of_fame,
+            all_scores,
+            all_history,
+            assignments,
+            cumulative_standings,
+        )
+
     profile_names = set(players)
     profile_names.update(row["Player"] for row in hall_of_fame)
     profile_names.update(
@@ -515,25 +541,11 @@ def build_snapshot(data_dir):
         if player_id is not None:
             profiles_by_id.setdefault(
                 player_id,
-                _player_profile(
-                    canonical_name,
-                    season_by_date,
-                    hall_of_fame,
-                    all_scores,
-                    all_history,
-                    assignments,
-                ),
+                build_profile(canonical_name),
             )
             profile = profiles_by_id[player_id]
         else:
-            profile = _player_profile(
-                canonical_name,
-                season_by_date,
-                hall_of_fame,
-                all_scores,
-                all_history,
-                assignments,
-            )
+            profile = build_profile(canonical_name)
         route_key = (
             player_id
             if adapter.is_versioned and player_id is not None
@@ -552,14 +564,7 @@ def build_snapshot(data_dir):
                 profile = profiles_by_id.get(player_id)
                 if profile is None:
                     canonical_name = adapter.player_name(player_id)
-                    profile = _player_profile(
-                        canonical_name,
-                        season_by_date,
-                        hall_of_fame,
-                        all_scores,
-                        all_history,
-                        assignments,
-                    )
+                    profile = build_profile(canonical_name)
                     profiles_by_id[player_id] = profile
                     files[f"players/{player_id}.json"] = profile
                     canonical_slug = _player_slug(canonical_name)

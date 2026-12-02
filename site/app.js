@@ -699,6 +699,177 @@ async function loadPlayerProfile(slug) {
   }
 }
 
+const notAvailable = "niet beschikbaar";
+
+const awardLabels = {
+  Gold: ["🥇", "Goud"],
+  Silver: ["🥈", "Zilver"],
+  Bronze: ["🥉", "Brons"],
+  RedLantern: ["🏮", "Rode lantaarn"],
+};
+
+function winPercentage(wins, games) {
+  return games > 0 ? `${((wins / games) * 100).toFixed(1)}%` : notAvailable;
+}
+
+function rankLabel(rank, rankedPlayers) {
+  return rank ? `${rank} / ${rankedPlayers}` : notAvailable;
+}
+
+function profileSection(title) {
+  const section = element("section", undefined, "profile-section");
+  section.append(element("h4", title));
+  return section;
+}
+
+const svgNamespace = "http://www.w3.org/2000/svg";
+
+function svgElement(tag, attributes = {}, text) {
+  const node = document.createElementNS(svgNamespace, tag);
+  for (const [name, value] of Object.entries(attributes)) {
+    node.setAttribute(name, String(value));
+  }
+  if (text !== undefined) node.textContent = String(text);
+  return node;
+}
+
+function rankingChart(points, season) {
+  const width = 320;
+  const height = 150;
+  const padding = { top: 22, right: 18, bottom: 18, left: 46 };
+  const rankedPlayers = Math.max(...points.map((point) => point.rankedPlayers));
+  const worstRank = Math.max(...points.map((point) => point.rank));
+  const maxRank = Math.max(Math.min(rankedPlayers, worstRank + 1), 2);
+  const plotWidth = width - padding.left - padding.right;
+  const plotHeight = height - padding.top - padding.bottom;
+  const x = (index) => padding.left + (points.length === 1
+    ? plotWidth / 2
+    : (index * plotWidth) / (points.length - 1));
+  const y = (rank) => padding.top + ((rank - 1) * plotHeight) / (maxRank - 1);
+  const first = points[0];
+  const last = points[points.length - 1];
+  const svg = svgElement("svg", {
+    viewBox: `0 0 ${width} ${height}`,
+    class: "ranking-chart",
+    role: "img",
+    "aria-label": `Rankingverloop ${season}: van plaats ${first.rank} naar plaats ${last.rank} over ${points.length} speeldagen.`,
+  });
+  svg.append(
+    svgElement("line", { x1: padding.left, x2: width - padding.right, y1: y(1), y2: y(1), class: "ranking-grid" }),
+    svgElement("line", { x1: padding.left, x2: width - padding.right, y1: y(maxRank), y2: y(maxRank), class: "ranking-grid" }),
+    svgElement("text", { x: 4, y: y(1) + 4, class: "ranking-axis" }, "Plaats 1"),
+    svgElement("text", { x: 4, y: y(maxRank) + 4, class: "ranking-axis" }, `Plaats ${maxRank}`),
+    svgElement("polyline", {
+      points: points.map((point, index) => `${x(index)},${y(point.rank)}`).join(" "),
+      class: "ranking-line",
+    }),
+  );
+  points.forEach((point, index) => {
+    const marker = svgElement("circle", { cx: x(index), cy: y(point.rank), r: 4, class: "ranking-point" });
+    marker.append(svgElement("title", {}, `${point.date}: plaats ${point.rank} van ${point.rankedPlayers}`));
+    svg.append(
+      marker,
+      svgElement("text", { x: x(index), y: y(point.rank) - 9, class: "ranking-value", "text-anchor": "middle" }, point.rank),
+    );
+  });
+  return svg;
+}
+
+function rankingSection(history) {
+  const seasons = [...new Set(history.map((point) => point.season))].sort().reverse();
+  if (!seasons.length) return null;
+  const section = profileSection("Rankingverloop");
+  for (const season of seasons) {
+    const points = history.filter((point) => point.season === season);
+    const block = element("div", undefined, "profile-ranking-season");
+    block.append(element("h5", season));
+    if (points.length > 1) block.append(rankingChart(points, season));
+    const details = element("details", undefined, "profile-ranking-table");
+    if (points.length === 1) details.open = true;
+    details.append(element("summary", points.length > 1 ? "Toon als tabel" : "Plaats na de speeldag"));
+    details.append(table(
+      ["Speeldag", "Plaats"],
+      points.map((point) => [
+        cell("Speeldag", point.date),
+        cell("Plaats", rankLabel(point.rank, point.rankedPlayers), "numeric"),
+      ]),
+      "data-table",
+      [],
+      ["", "numeric"],
+    ));
+    block.append(details);
+    section.append(block);
+  }
+  section.append(element(
+    "p",
+    "Plaats in de tussenstand van het seizoen na elke speeldag waarop gespeeld is.",
+    "subtle-note",
+  ));
+  return section;
+}
+
+function recentFormSection(form) {
+  if (!form.length) return null;
+  const section = profileSection("Recente vorm");
+  const list = element("ul", undefined, "profile-form-list");
+  for (const day of form) {
+    const item = element("li", undefined, "profile-form-item");
+    const date = element("time", day.date);
+    date.dateTime = day.date;
+    const record = element("strong", `${day.wins}-${day.losses}`, "player-result-record");
+    record.setAttribute("aria-label", `${day.wins} gewonnen, ${day.losses} verloren`);
+    item.append(date, record);
+    list.append(item);
+  }
+  section.append(list, element(
+    "p",
+    form.length === 1
+      ? "W-L op de laatste speeldag met uitslagen."
+      : `W-L op de laatste ${form.length} speeldagen met uitslagen.`,
+    "subtle-note",
+  ));
+  return section;
+}
+
+function partnersSection(partners) {
+  if (!partners.length) return null;
+  const section = profileSection("Partners");
+  section.append(table(
+    ["Partner", "Profiel", "Samen", "Gewonnen", "Winst %"],
+    partners.map((row) => [
+      playerCell("Partner", row.partner),
+      profileCell(row.partner),
+      cell("Samen", row.games, "numeric"),
+      cell("Gewonnen", row.wins, "numeric"),
+      cell("Winst %", winPercentage(row.wins, row.games), "numeric"),
+    ]),
+    "data-table",
+    [],
+    ["", "player-profile-cell", "numeric", "numeric", "numeric"],
+  ));
+  if (partners.some((row) => row.partner.endsWith("*"))) {
+    section.append(element("p", "* = reservespeler.", "reserve-footnote"));
+  }
+  return section;
+}
+
+function awardsSection(awards) {
+  const known = awards.filter((award) => awardLabels[award.award] && award.count > 0);
+  if (!known.length) return null;
+  const section = profileSection("Hall of Fame");
+  const list = element("ul", undefined, "profile-award-list");
+  for (const award of known) {
+    const [emoji, label] = awardLabels[award.award];
+    const item = element("li", undefined, "profile-award");
+    const marker = element("span", emoji, "rank-emoji");
+    marker.setAttribute("aria-hidden", "true");
+    item.append(marker, document.createTextNode(`${label} × ${award.count}`));
+    list.append(item);
+  }
+  section.append(list);
+  return section;
+}
+
 function playerProfileView(profile) {
   if (!profile) {
     return emptyState("Speler niet gevonden.");
@@ -707,11 +878,13 @@ function playerProfileView(profile) {
   const header = element("h3", profile.name, "player-profile-name");
   const stats = element("dl", undefined, "profile-stats");
   const values = [
+    ["Speeldagen", profile.playdaysAttended ?? 0],
     ["Gespeeld", profile.gamesPlayed],
     ["Gewonnen", profile.wins],
     ["Verloren", profile.losses],
-    ["Winstpercentage", profile.winRate == null ? "n.v.t." : `${(profile.winRate * 100).toFixed(1)}%`],
+    ["Winstpercentage", winPercentage(profile.wins, profile.gamesPlayed)],
     ["Saldo", profile.pointDiff],
+    ["3-0-tafels", profile.perfectTables ?? 0],
   ];
   for (const [label, value] of values) {
     const item = element("div", undefined, "profile-stat");
@@ -719,21 +892,38 @@ function playerProfileView(profile) {
     stats.append(item);
   }
   wrapper.append(header, stats);
-  if (Array.isArray(profile.seasons) && profile.seasons.length) {
-    wrapper.append(table(
-      ["Seizoen", "Gespeeld", "Gewonnen", "Verloren", "Saldo", "Aanwezig"],
+  const hasSeasons = Array.isArray(profile.seasons) && profile.seasons.length;
+  const awards = awardsSection(Array.isArray(profile.awards) ? profile.awards : []);
+  if (!hasSeasons && !awards) {
+    wrapper.append(emptyState("Nog geen geregistreerde speeldagen of uitslagen voor deze speler."));
+  }
+  if (awards) wrapper.append(awards);
+  for (const section of [
+    recentFormSection(Array.isArray(profile.recentForm) ? profile.recentForm : []),
+    rankingSection(Array.isArray(profile.rankingHistory) ? profile.rankingHistory : []),
+    partnersSection(Array.isArray(profile.partners) ? profile.partners : []),
+  ]) {
+    if (section) wrapper.append(section);
+  }
+  if (hasSeasons) {
+    const seasonsSection = profileSection("Per seizoen");
+    seasonsSection.append(table(
+      ["Seizoen", "Plaats", "Gespeeld", "Gewonnen", "Verloren", "Winst %", "Saldo", "Aanwezig"],
       profile.seasons.map((season) => [
         cell("Seizoen", season.season),
+        cell("Plaats", rankLabel(season.rank, season.rankedPlayers), "numeric"),
         cell("Gespeeld", season.gamesPlayed, "numeric"),
         cell("Gewonnen", season.wins, "numeric"),
         cell("Verloren", season.losses, "numeric"),
+        cell("Winst %", winPercentage(season.wins, season.gamesPlayed), "numeric"),
         cell("Saldo", season.pointDiff, "numeric"),
         cell("Aanwezig", season.playdaysAttended || 0, "numeric"),
       ]),
       "data-table",
       [],
-      ["", "numeric", "numeric", "numeric", "numeric", "numeric"],
+      ["", "numeric", "numeric", "numeric", "numeric", "numeric", "numeric", "numeric"],
     ));
+    wrapper.append(seasonsSection);
 
     const attendedSeasons = profile.seasons.filter(
       (season) => Array.isArray(season.playdays) && season.playdays.length,

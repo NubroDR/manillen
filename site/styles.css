@@ -631,9 +631,114 @@ select:focus-visible {
   overflow-wrap: anywhere;
 }
 
-.profile-attendance h4 {
+.profile-attendance h4,
+.profile-section h4 {
   margin: 0 0 8px;
   font-size: 1rem;
+}
+
+.profile-section {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.profile-section .subtle-note,
+.profile-section .reserve-footnote {
+  margin: 0;
+}
+
+.profile-award-list,
+.profile-form-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.profile-award,
+.profile-form-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-muted);
+  font-weight: 700;
+}
+
+.profile-form-item time {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.profile-form-item .player-result-record {
+  min-width: 0;
+}
+
+.profile-ranking-season {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.profile-ranking-season h5 {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.ranking-chart {
+  display: block;
+  width: 100%;
+  max-width: 520px;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-muted);
+}
+
+.ranking-grid {
+  stroke: var(--line);
+  stroke-dasharray: 4 4;
+}
+
+.ranking-axis {
+  fill: var(--muted);
+  font-size: 10px;
+}
+
+.ranking-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.ranking-point {
+  fill: var(--surface);
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+
+.ranking-value {
+  fill: var(--ink);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.profile-ranking-table summary {
+  min-height: 44px;
+  padding: 11px 4px;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 .profile-attendance-season {
