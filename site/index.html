@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="robots" content="noindex">
     <meta name="theme-color" content="#f4f2ed">
-    <meta name="description" content="Alleen-lezen overzicht van Manillen-speeldagen, tussenstand en parenhistoriek.">
+    <meta name="description" content="Manillen: speeldagen, tussenstand, scores en parenhistoriek.">
     <title>Manillen | Speeldagen</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="./styles.css?v={{BUILD_ID}}-{{ASSET_ID}}">
@@ -17,7 +17,7 @@
       <header class="site-header">
         <a class="brand" href="#/tussenstand">
           <span class="brand-mark" aria-hidden="true">M</span>
-          <span>MANILLEN <span class="brand-slash">/</span> OVERZICHT</span>
+          <span>MANILLEN</span>
           <span class="visually-hidden">, startpagina</span>
         </a>
         <button id="theme-toggle" class="theme-toggle" type="button" aria-pressed="false">
@@ -50,7 +50,6 @@
         <section class="intro" aria-labelledby="page-heading">
           <p class="eyebrow">FAMILIE · SPEELDAGEN</p>
           <h1 id="page-heading">Speeldagen, tussenstand en parenhistoriek.</h1>
-          <p class="intro-copy">Een actueel, alleen-lezen overzicht.</p>
         </section>
         <section class="panel" aria-labelledby="view-heading">
           <div class="view-heading">
@@ -58,7 +57,6 @@
               <p id="view-kicker" class="eyebrow">OVERZICHT</p>
               <h2 id="view-heading">Tussenstand</h2>
             </div>
-            <p id="build-label" class="build-label"></p>
           </div>
           <div id="view-controls" class="view-controls" role="group" aria-label="Filters"></div>
           <script>
@@ -92,7 +90,7 @@
           </div>
         </section>
       </main>
-      <footer class="site-footer">Manillen <span aria-hidden="true">·</span> Alleen-lezen overzicht</footer>
+      <footer class="site-footer">Manillen<span id="build-label" class="build-label"></span></footer>
     </div>
   </body>
 </html>

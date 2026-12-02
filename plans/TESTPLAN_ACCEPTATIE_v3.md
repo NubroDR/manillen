@@ -4,6 +4,12 @@
 
 **Basisregel voor alle tests:** gebruik uitsluitend tijdelijke testdata (`MANILLEN_DATA_DIR`); de echte `data/` blijft ongewijzigd.
 
+### Feedback na cutover: gegevensversie in voettekst, geen 'alleen-lezen'-teksten (2026-12-02)
+
+- **Gebruiker (gsm):** snapshotcode naast de paginatitel te prominent; "alleen-lezen overzicht" heeft geen meerwaarde (publieke site is de frontend, geen mirror).
+- **Aanpassing:** label verhuisd naar de voettekst als "Manillen · gegevensversie <buildId>"; de mobiele tweeregelreservering in de kop vervalt. "Alleen-lezen" verwijderd uit introductie, voettekst en meta-description; merk is nu "MANILLEN" (zonder "/ OVERZICHT").
+- **Controle:** 6 routes op 360/375/390/768/1280 px in licht en donker: geen overflow, geen fouten, voettekst één regel; CLS 0 op tussenstand/speeldagen/scores (412 en 1350 px); pytest 128 passed, 1 skipped.
+
 ### Productiecutover F1-46 en eerste NAS-publicatie F6-01 (2026-12-02)
 
 - **Voorbereiding:** branch fast-forward in `main` op vraag van de gebruiker. Daarbij twee deploymentfouten opgelost vóór de NAS-redeploy: de Dockerfile kopieerde `versioned_data.py` niet (de app zou bij opstarten falen; nieuwe test volgt de imports) en `docker-compose.yml` miste `pull_policy: build` (Portainer kon het oude image hergebruiken).
