@@ -4,6 +4,13 @@
 
 **Basisregel voor alle tests:** gebruik uitsluitend tijdelijke testdata (`MANILLEN_DATA_DIR`); de echte `data/` blijft ongewijzigd.
 
+### Filters op profielpagina en echte toestellen (2026-12-02)
+
+- **Gebruikersfeedback:** op een profiel stonden nog de seizoen- en speeldagfilters van de vorige pagina; ze deden niets (speeldag kiezen ging terug naar Tussenstand) en boden ook oude seizoenen zonder individuele data aan.
+- **Oorzaak en aanpassing:** de profielroute maakte `#view-controls` niet leeg. Nu wel: een profiel toont zelf alle seizoenen met data onder elkaar, dus filters zijn daar overbodig en het blijft toekomstbestendig bij nieuwe seizoenen. Statische test in `tests/test_static_snapshot.py`.
+- **Browser (lokaal):** vanuit Tussenstand, Scores, Parenhistoriek en Speeldagen naar een profiel en terug op 360/375/390/768/1280 px: 0 filters op het profiel, filters terug na Terug, geen overflow of JavaScriptfouten.
+- **H-01..H-07 (echte telefoon):** door de gebruiker goedgekeurd.
+
 ### Toegankelijkheids- en mobiele audit MOB-02..MOB-12 (2026-12-02)
 
 - **Methode:** Playwright-audit (request-interceptie, publieke snapshot) over Seizoenen, Hall of Fame, Tussenstand, Speeldagen, Scores, Parenhistoriek en een profiel, op 360/375/390/768/1280 px in licht en donker thema: tikzones, invoergrootte, WCAG-contrast per tekstknoop, `th scope`, koppenhiërarchie, labels, overflow, menu, tabvolgorde, zichtbare focus en `prefers-reduced-motion`.

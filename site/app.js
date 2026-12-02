@@ -993,6 +993,9 @@ async function renderRoute() {
       const slug = player || params.get("speler") || "";
       const profile = await loadPlayerProfile(slug);
       if (renderId !== activeRender) return;
+      // A profile shows every season itself; filters left over from the
+      // previous route would do nothing here.
+      elements.controls.replaceChildren();
       if (profile) {
         // The player's name is the page title, so it is clear whose profile this is.
         elements.heading.textContent = profile.name;
