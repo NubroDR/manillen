@@ -34,6 +34,7 @@ from manillen_core.data_helpers import (
     load_pairing_locations,
     load_pairing_records,
 )
+from manillen_core import registry_admin
 from manillen_core.reference_adapter import ReferenceAdapter
 from manillen_core.season_helpers import (
     append_season_and_close_current,
@@ -110,6 +111,10 @@ def _history_dates(season=None):
 
 
 def _location_choices():
+    if REFERENCE_ADAPTER.is_versioned:
+        # With an ID version the registry is the source: active locations only.
+        names = [row["name"] for row in registry_admin.list_locations(DATA_DIR) if row["active"]]
+        return {name: name for name in names}
     locations = {
         row["Location"]
         for row in load_pairing_records(HISTORY_FILE, REFERENCE_ADAPTER)
@@ -664,6 +669,90 @@ def _table_cards(config, score=None):
 players = sorted(REFERENCE_ADAPTER.player_pool(), key=str.casefold)
 
 
+def _refresh_references():
+    """Reload names after a player or location change in Beheer."""
+    global REFERENCE_ADAPTER, players
+    REFERENCE_ADAPTER = ReferenceAdapter(DATA_DIR)
+    players = sorted(REFERENCE_ADAPTER.player_pool(), key=str.casefold)
+
+
+def _selectable_players():
+    """All active players for the Speeldag selector; the pool is preselected."""
+    return sorted(REFERENCE_ADAPTER.active_players(), key=str.casefold), players
+
+
+PLAYER_STATUS_LABELS = {
+    "pool": "In de pool",
+    "active": "Actief, niet in de pool",
+    "inactive": "Inactief",
+}
+
+
+def _player_status(row):
+    if not row["active"]:
+        return "inactive"
+    return "pool" if row["pool"] else "active"
+
+
+def _edit_button(input_name, reference_id, name):
+    return ui.tags.button(
+        "Wijzig",
+        type="button",
+        class_="btn secondary-button",
+        aria_label=f"Wijzig {name}",
+        onclick=_js_input(input_name, reference_id),
+    )
+
+
+def _admin_players():
+    if not registry_admin.is_available(DATA_DIR):
+        return ui.div(
+            "Spelersbeheer werkt pas met een actieve ID-versie van de gegevens.",
+            class_="empty-state",
+        )
+    rows = registry_admin.list_players(DATA_DIR)
+    order = {"pool": 0, "active": 1, "inactive": 2}
+    items = []
+    for row in sorted(rows, key=lambda row: (order[_player_status(row)], row["name"].casefold())):
+        status = _player_status(row)
+        items.append(ui.tags.li(
+            ui.div(
+                ui.strong(row["name"]),
+                ui.span(PLAYER_STATUS_LABELS[status], class_="playday-meta"),
+                class_="playday-info",
+            ),
+            _edit_button("edit_player", row["id"], row["name"]),
+            class_="registry-row" + (" is-inactive" if status == "inactive" else ""),
+        ))
+    pool = sum(1 for row in rows if row["pool"] and row["active"])
+    return ui.div(
+        ui.p(f"{pool} spelers in de pool, {len(rows)} in totaal.", class_="playday-meta"),
+        ui.tags.ul(*items, class_="admin-list"),
+    )
+
+
+def _admin_locations():
+    if not registry_admin.is_available(DATA_DIR):
+        return ui.div(
+            "Locatiebeheer werkt pas met een actieve ID-versie van de gegevens.",
+            class_="empty-state",
+        )
+    rows = registry_admin.list_locations(DATA_DIR)
+    items = [
+        ui.tags.li(
+            ui.div(
+                ui.strong(row["name"]),
+                ui.span("Actief" if row["active"] else "Inactief (niet kiesbaar)", class_="playday-meta"),
+                class_="playday-info",
+            ),
+            _edit_button("edit_location", row["id"], row["name"]),
+            class_="registry-row" + ("" if row["active"] else " is-inactive"),
+        )
+        for row in sorted(rows, key=lambda row: (not row["active"], row["name"].casefold()))
+    ]
+    return ui.tags.ul(*items, class_="admin-list") if items else ui.div("Nog geen locaties.", class_="empty-state")
+
+
 def app_ui(request):
     """The page, built per visit so playdays and seasons are always current."""
     seasons = load_seasons(SEASONS_FILE)
@@ -755,7 +844,7 @@ def app_ui(request):
                         season_choices,
                         selected=active_season["Season"],
                     ),
-                    player_selector(players, selected=players),
+                    ui.output_ui("player_selector_ui"),
                     ui.input_action_button("generate", "Genereer indeling", class_="btn-primary"),
                     ui.input_select(
                         "configuration_choice",
@@ -839,6 +928,28 @@ def app_ui(request):
                         class_="admin-section",
                     ),
                     ui.tags.section(
+                        ui.h3("Spelers"),
+                        ui.output_ui("registry_status"),
+                        ui.div(
+                            ui.input_text("new_player_name", "Nieuwe speler", placeholder="Naam"),
+                            ui.input_checkbox("new_player_pool", "In de pool", value=True),
+                            ui.input_action_button("add_player", "Speler toevoegen", class_="btn-primary"),
+                            class_="registry-add",
+                        ),
+                        ui.output_ui("admin_players"),
+                        class_="admin-section",
+                    ),
+                    ui.tags.section(
+                        ui.h3("Locaties"),
+                        ui.div(
+                            ui.input_text("new_location_name", "Nieuwe locatie", placeholder="Naam"),
+                            ui.input_action_button("add_location", "Locatie toevoegen", class_="btn-primary"),
+                            class_="registry-add",
+                        ),
+                        ui.output_ui("admin_locations"),
+                        class_="admin-section",
+                    ),
+                    ui.tags.section(
                         ui.h3("Seizoenen"),
                         ui.output_ui("admin_seasons"),
                         ui.div(
@@ -888,6 +999,9 @@ def server(input: Inputs, output: Outputs, session: Session):
     preferred_date = reactive.Value[str | None](None)
     publication_started = reactive.Value(False)
     publication_requests = reactive.Value(0)
+    registry_refresh = reactive.Value(0)
+    registry_message = reactive.Value[tuple[str, str] | None](None)
+    editing = reactive.Value[tuple[str, str] | None](None)
 
     @reactive.extended_task
     async def publication_check(site_url, data_dir):
@@ -985,6 +1099,161 @@ def server(input: Inputs, output: Outputs, session: Session):
         message = playday_message()
         status = ui.div(message[1], class_="status error-status") if message else None
         return ui.div(status, _admin_playdays(input.admin_season() or None))
+
+    @render.ui
+    def player_selector_ui():
+        registry_refresh()
+        selectable, pool = _selectable_players()
+        return player_selector(selectable, selected=pool)
+
+    @render.ui
+    def registry_status():
+        message = registry_message()
+        if not message:
+            return None
+        kind, text = message
+        css = "error-status" if kind == "error" else "success-status"
+        return ui.div(text, class_=f"status {css}", role="status")
+
+    @render.ui
+    def admin_players():
+        registry_refresh()
+        return _admin_players()
+
+    @render.ui
+    def admin_locations():
+        registry_refresh()
+        return _admin_locations()
+
+    def registry_changed(message):
+        _refresh_references()
+        registry_message.set(("success", message))
+        registry_refresh.set(registry_refresh() + 1)
+        history_refresh.set(history_refresh() + 1)
+        with reactive.isolate():
+            current_location = input.play_location() or ""
+        ui.update_selectize(
+            "play_location",
+            choices={"": "Kies een bestaande locatie of typ een nieuwe", **_location_choices()},
+            selected=current_location,
+        )
+
+    @reactive.effect
+    @reactive.event(input.add_player)
+    def add_player():
+        name = " ".join((input.new_player_name() or "").split())
+        try:
+            registry_admin.add_player(name, bool(input.new_player_pool()), DATA_DIR)
+        except (registry_admin.RegistryError, ValueError, OSError) as error:
+            registry_message.set(("error", f"Toevoegen mislukt: {error}"))
+            return
+        ui.update_text("new_player_name", value="")
+        registry_changed(f"{name} is toegevoegd.")
+
+    @reactive.effect
+    @reactive.event(input.add_location)
+    def add_location():
+        name = " ".join((input.new_location_name() or "").split())
+        try:
+            registry_admin.add_location(name, DATA_DIR)
+        except (registry_admin.RegistryError, ValueError, OSError) as error:
+            registry_message.set(("error", f"Toevoegen mislukt: {error}"))
+            return
+        ui.update_text("new_location_name", value="")
+        registry_changed(f"Locatie {name} is toegevoegd.")
+
+    def edit_buttons():
+        return ui.div(
+            ui.input_action_button("save_edit", "Bewaren", class_="btn-primary"),
+            ui.input_action_button("cancel_edit", "Annuleren"),
+            class_="d-flex gap-2",
+        )
+
+    @reactive.effect
+    @reactive.event(input.edit_player)
+    def edit_player():
+        player_id = input.edit_player()
+        row = next((r for r in registry_admin.list_players(DATA_DIR) if r["id"] == player_id), None)
+        if row is None:
+            return
+        editing.set(("player", player_id))
+        ui.modal_show(ui.modal(
+            ui.h4(f"Speler {row['name']}"),
+            ui.input_text("edit_name", "Naam", value=row["name"]),
+            ui.input_radio_buttons(
+                "edit_player_status", "Status", PLAYER_STATUS_LABELS, selected=_player_status(row),
+            ),
+            ui.p(
+                "Een nieuwe naam geldt ook voor alle vroegere speeldagen en scores; "
+                "de oude naam blijft werken als verwijzing en in oude profiellinks.",
+                class_="playday-meta",
+            ),
+            edit_buttons(),
+            easy_close=False,
+            footer=None,
+        ))
+
+    @reactive.effect
+    @reactive.event(input.edit_location)
+    def edit_location():
+        location_id = input.edit_location()
+        row = next((r for r in registry_admin.list_locations(DATA_DIR) if r["id"] == location_id), None)
+        if row is None:
+            return
+        editing.set(("location", location_id))
+        ui.modal_show(ui.modal(
+            ui.h4(f"Locatie {row['name']}"),
+            ui.input_text("edit_name", "Naam", value=row["name"]),
+            ui.input_checkbox(
+                "edit_location_active", "Actief (kiesbaar bij een nieuwe speeldag)", value=row["active"],
+            ),
+            edit_buttons(),
+            easy_close=False,
+            footer=None,
+        ))
+
+    @reactive.effect
+    @reactive.event(input.cancel_edit)
+    def cancel_edit():
+        editing.set(None)
+        ui.modal_remove()
+
+    @reactive.effect
+    @reactive.event(input.save_edit)
+    def save_edit():
+        target = editing()
+        if not target:
+            return
+        kind, reference_id = target
+        new_name = " ".join((input.edit_name() or "").split())
+        try:
+            if kind == "player":
+                rows = registry_admin.list_players(DATA_DIR)
+                current = next(r for r in rows if r["id"] == reference_id)
+                if new_name != current["name"]:
+                    registry_admin.rename_player(reference_id, new_name, DATA_DIR)
+                status = input.edit_player_status()
+                registry_admin.set_player_status(
+                    reference_id, status == "pool", status != "inactive", DATA_DIR,
+                )
+            else:
+                rows = registry_admin.list_locations(DATA_DIR)
+                current = next(r for r in rows if r["id"] == reference_id)
+                if new_name != current["name"]:
+                    registry_admin.rename_location(reference_id, new_name, DATA_DIR)
+                registry_admin.set_location_active(
+                    reference_id, bool(input.edit_location_active()), DATA_DIR,
+                )
+        except (registry_admin.RegistryError, ValueError, OSError, StopIteration) as error:
+            registry_message.set(("error", f"Bewaren mislukt: {error}"))
+            editing.set(None)
+            ui.modal_remove()
+            _refresh_references()
+            registry_refresh.set(registry_refresh() + 1)
+            return
+        editing.set(None)
+        ui.modal_remove()
+        registry_changed(f"{new_name or current['name']} is bijgewerkt.")
 
     @render.ui
     def admin_seasons():
@@ -1091,6 +1360,7 @@ def server(input: Inputs, output: Outputs, session: Session):
                     class_="d-flex gap-2",
                 ),
                 easy_close=False,
+                footer=None,
             )
         )
 
@@ -1105,13 +1375,19 @@ def server(input: Inputs, output: Outputs, session: Session):
         try:
             _, config = configuration_state()[selected_config() or 0]
             play_date = str(input.play_date())
+            location = input.play_location() or ""
+            if location and registry_admin.is_available(DATA_DIR):
+                # A typed new location is registered first, so the save below
+                # can resolve it to a LocationID.
+                registry_admin.ensure_location(location, DATA_DIR)
+                _refresh_references()
             update_pairs_in_csv(
                 config,
                 str(CSV_PAIRINGS),
                 history_filename=str(HISTORY_FILE),
                 play_date=input.play_date(),
                 season=input.play_season(),
-                location=input.play_location() or "",
+                location=location,
             )
             generation_message.set(("success", f"Speeldag {play_date} is bewaard."))
             configuration_state.set([])
@@ -1188,6 +1464,7 @@ def server(input: Inputs, output: Outputs, session: Session):
                 ),
                 ui.input_action_button("cancel_new_season", "Annuleren"),
                 easy_close=False,
+                footer=None,
             ))
         except Exception as error:
             season_message.set(("error", f"Nieuw seizoen starten mislukt: {error}"))
@@ -1422,6 +1699,7 @@ def server(input: Inputs, output: Outputs, session: Session):
                     class_="d-flex gap-2",
                 ),
                 easy_close=False,
+                footer=None,
             )
         )
 

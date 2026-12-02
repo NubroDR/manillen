@@ -306,3 +306,18 @@ button, .btn { min-height: 44px; border-radius: var(--radius); font-weight: 700;
   .panel { padding-inline: 12px; }
   .score-actions { margin-inline: -12px; padding-inline: 12px; }
 }
+
+/* Beheer: spelers en locaties (7D). */
+.registry-add { display: grid; gap: var(--space-1); align-items: end; margin-bottom: var(--space-2); }
+.registry-add .form-group, .registry-add .shiny-input-container { width: 100%; margin: 0; }
+.registry-add .btn { min-height: 44px; }
+.registry-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-muted); }
+.registry-row .btn { min-height: 44px; flex: none; }
+.registry-row.is-inactive strong { color: var(--muted); }
+.modal .radio label, .modal .checkbox label, .registry-add .checkbox label { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; cursor: pointer; }
+.modal .radio + .radio { margin-top: 0; }
+
+@media (min-width: 700px) {
+  .registry-add { grid-template-columns: minmax(0, 24rem) auto auto; justify-content: start; column-gap: var(--space-2); }
+  .registry-add .shiny-input-container:has(input[type="checkbox"]) { width: auto; min-height: 44px; display: flex; align-items: center; }
+}
