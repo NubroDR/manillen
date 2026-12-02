@@ -1046,6 +1046,10 @@ async function renderRoute() {
         elements.heading.textContent = profile.name;
         elements.heading.classList.add("is-player-name");
         document.title = `${profile.name} | Manillen`;
+        // Links shared with a PlayerID or an alias show the name URL.
+        if (profile.slug && profile.slug !== slug && /^[a-z0-9-]+$/.test(profile.slug)) {
+          window.history.replaceState(null, "", `#/speler/${profile.slug}`);
+        }
       }
       setContent(playerProfileView(profile) || emptyState("Speler niet gevonden."));
       return;
