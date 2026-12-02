@@ -11,7 +11,7 @@ De repository bevat twee delen:
 
 De beheer-app publiceert alleen afgeleide JSON naar de publieke site. De vroegere Shinylive-app (`mirror_app/`) is in Fase 6 verwijderd; de publieke momentopname die ze gebruikte staat nu in `preview_data/`. Wijzigingen aan de publieke site gaan eerst naar de aparte preview <https://nubrodr.github.io/manillen-preview/>.
 
-Nog open: de ID-migratie op de echte NAS-data (Fasen 3–4) en spelers- en locatiebeheer in de beheer-app (7D). Zie [het implementatieplan](./plans/IMPLEMENTATIEPLAN_PROFIELEN_IDS_MOBIEL_v3.md) en [het testplan](./plans/TESTPLAN_ACCEPTATIE_v3.md).
+Sinds 2026-12-02 draait de NAS op een ID-versie van de gegevens (stabiele PlayerID's en LocationID's) en beheert de beheer-app spelers en locaties zelf (7D). Profiel-URL's op de publieke site gebruiken de naam. Nog open: Fase 8, een review van de tafelverdeling. Zie [het implementatieplan](./plans/IMPLEMENTATIEPLAN_PROFIELEN_IDS_MOBIEL_v3.md) en [het testplan](./plans/TESTPLAN_ACCEPTATIE_v3.md).
 
 ## LLM-context en wijzigingsbasis
 
