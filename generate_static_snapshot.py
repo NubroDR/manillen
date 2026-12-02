@@ -576,6 +576,23 @@ def build_snapshot(data_dir):
     return manifest, files
 
 
+def _build_id(files):
+    """Content hash of the snapshot files: equal data gives an equal id."""
+    content = json.dumps(
+        files,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8")
+    return hashlib.sha256(content).hexdigest()[:16]
+
+
+def snapshot_build_id(data_dir):
+    """The buildId a publication of ``data_dir`` would get, without writing."""
+    return _build_id(build_snapshot(data_dir)[1])
+
+
 def generate_snapshot(data_dir, output_dir, generated_at=None):
     """Write a fresh JSON snapshot directory and return its manifest."""
     output_dir = Path(output_dir)
@@ -586,15 +603,7 @@ def generate_snapshot(data_dir, output_dir, generated_at=None):
     output_dir.mkdir(parents=True, exist_ok=True)
 
     manifest, files = build_snapshot(data_dir)
-    content = json.dumps(
-        files,
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-        allow_nan=False,
-    ).encode("utf-8")
-    build_id = hashlib.sha256(content).hexdigest()[:16]
-    manifest["buildId"] = build_id
+    manifest["buildId"] = _build_id(files)
     manifest["generatedAt"] = (
         generated_at
         or datetime.now(timezone.utc).replace(microsecond=0).isoformat()

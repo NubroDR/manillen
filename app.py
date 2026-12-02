@@ -1,7 +1,8 @@
 import html
 import json
 import asyncio
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pathlib import Path
 
 from shiny import App, Inputs, Outputs, Session, reactive, render, ui
@@ -21,27 +22,27 @@ from score_functions import (
     load_scores,
     save_game_scores,
 )
+from manillen_core.admin_helpers import (
+    fetch_live_build_id,
+    focus_playday,
+    long_date_label,
+    public_site_url,
+    publication_state,
+)
 from manillen_core.data_helpers import (
-    load_pairing_counts,
     load_pairing_history,
     load_pairing_locations,
     load_pairing_records,
 )
 from manillen_core.reference_adapter import ReferenceAdapter
 from manillen_core.season_helpers import (
-    DEFAULT_SEASON,
-    MIN_GAMES_FOR_AWARD,
     append_season_and_close_current,
-    compute_hall_of_fame,
-    compute_closed_season_awards,
     ensure_season_data,
     get_active_season,
     load_legacy_seasons,
     load_seasons,
-    load_season_playdays,
     next_season_values,
     reopen_season,
-    sort_season_rows_newest_first,
 )
 from reserve_assignments import (
     get_reserve_assignments,
@@ -50,6 +51,7 @@ from reserve_assignments import (
     resolve_reserve_name,
     save_reserve_assignments,
 )
+from generate_static_snapshot import snapshot_build_id
 from github_publish import GitHubPublishError, trigger_mirror_workflow
 
 
@@ -69,6 +71,23 @@ if ACTIVE_DATA_DIR == DATA_DIR:
     ensure_season_data(DATA_DIR)
 APP_CSS = (BASE_DIR / "www" / "manillen.css").read_text(encoding="utf-8")
 SCORE_ENTRY_JS = (BASE_DIR / "www" / "score_entry.js").read_text(encoding="utf-8")
+PUBLIC_SITE_URL = public_site_url()
+
+# Tab values: stable ids for navigation, independent of the visible labels.
+TAB_TODAY = "vandaag"
+TAB_DAY = "speeldag"
+TAB_SHEETS = "scorebladen"
+TAB_SCORES = "scores"
+TAB_ADMIN = "beheer"
+TABS = (TAB_TODAY, TAB_DAY, TAB_SHEETS, TAB_SCORES, TAB_ADMIN)
+
+
+def _today():
+    """Today's date in Belgium; the NAS container may run in UTC."""
+    try:
+        return datetime.now(ZoneInfo("Europe/Brussels")).date()
+    except ZoneInfoNotFoundError:
+        return date.today()
 
 
 def _history_dates(season=None):
@@ -122,163 +141,303 @@ def _history_for_season(season=None):
     }
 
 
-def _pairings_table(selected_player=None):
-    rows = [
-        row for row in load_pairing_counts(CSV_PAIRINGS, REFERENCE_ADAPTER)
-        if row[2] > 0
-    ]
-
-    if not rows:
-        return ui.div("Nog geen paringen gevonden.", class_="empty-state")
-
-    if selected_player:
-        rows = [
-            row for row in rows
-            if selected_player in (row[0], row[1])
-        ]
-
-    if not rows:
-        return ui.div(f"Geen paringen gevonden voor {selected_player}.", class_="empty-state")
-
-    rows.sort(key=lambda row: (-row[2], row[0].casefold(), row[1].casefold()))
-    table_rows = [
-        ui.tags.tr(
-            ui.tags.td(html.escape(player1)),
-            ui.tags.td(html.escape(player2)),
-            ui.tags.td(str(count), class_="pair-count"),
+def _date_choices(dates=None):
+    """Select choices for playdays: ISO date as value, with the location."""
+    dates = _history_dates() if dates is None else dates
+    locations = load_pairing_locations(HISTORY_FILE, REFERENCE_ADAPTER)
+    return {
+        play_date: (
+            f"{play_date} · {locations[play_date]}"
+            if locations.get(play_date) else play_date
         )
-        for player1, player2, count in rows
-    ]
-    return ui.tags.table(
-        ui.tags.thead(
-            ui.tags.tr(ui.tags.th("Speler 1"), ui.tags.th("Speler 2"), ui.tags.th("Aantal"))
-        ),
-        ui.tags.tbody(*table_rows),
-        class_="pairings-table",
-    )
+        for play_date in dates
+    }
 
 
-def _closed_tool_awards():
-    return compute_closed_season_awards(
-        SEASONS_FILE,
-        SCORES_FILE,
-        HISTORY_FILE,
-        players,
-        MIN_GAMES_FOR_AWARD,
-    )
-
-
-def _seasons_overview():
-    legacy = load_legacy_seasons(
-        LEGACY_SEASONS_FILE, LEGACY_PLAYDAYS_FILE, players
-    )
-    rows = [
-        (
-            row["SeasonNumber"],
-            row["Season"],
-            str(row["Pool"]),
-            row["Gold"],
-            row["Silver"],
-            row["Bronze"],
-            row["RedLantern"],
-            row["Playdays"],
-        )
-        for row in legacy
-    ]
-    awards_by_season = dict(_closed_tool_awards())
-    for season in load_seasons(SEASONS_FILE):
-        awards = awards_by_season.get(season["Season"], {})
-        rows.append((
-            season["SeasonNumber"],
-            season["Season"],
-            str(len(players)),
-            awards.get("Gold", ""),
-            awards.get("Silver", ""),
-            awards.get("Bronze", ""),
-            awards.get("RedLantern", ""),
-            load_season_playdays(
-                HISTORY_FILE, season["Season"], REFERENCE_ADAPTER
-            ),
-        ))
-    if not rows:
-        return ui.div("Nog geen seizoenen gevonden.", class_="empty-state")
-    rows = sort_season_rows_newest_first(rows)
-    table_rows = []
-    for number, label, pool_size, gold, silver, bronze, lantern, playdays in rows:
-        playday_lines = [
-            " · ".join(
-                part for part in (row.get("Date", ""), row.get("Location", "")) if part
-            )
-            for row in playdays
-        ]
-        attendee_counts = [
-            str(row.get("PlayersPresent", ""))
-            for row in playdays
-        ]
-        table_rows.append(ui.tags.tr(
-            ui.tags.td(html.escape(f"S{number}")),
-            ui.tags.td(html.escape(label)),
-            ui.tags.td(html.escape(pool_size)),
-            ui.tags.td(html.escape(gold)),
-            ui.tags.td(html.escape(silver)),
-            ui.tags.td(html.escape(bronze)),
-            ui.tags.td(html.escape(lantern)),
-            ui.tags.td(
-                *[ui.div(html.escape(count)) for count in attendee_counts]
-                if attendee_counts else ["—"]
-            ),
-            ui.tags.td(
-                *[ui.div(html.escape(line)) for line in playday_lines]
-                if playday_lines else ["—"]
-            ),
-        ))
-    return ui.div(
-        ui.tags.table(
-            ui.tags.thead(ui.tags.tr(
-                ui.tags.th("Seizoen"), ui.tags.th("Label"), ui.tags.th("Pool"),
-                ui.tags.th("Goud"), ui.tags.th("Zilver"), ui.tags.th("Brons"),
-                ui.tags.th("Rode lantaarn"), ui.tags.th("#Spelers"),
-                ui.tags.th("Speeldagen"),
-            )),
-            ui.tags.tbody(*table_rows),
-            class_="data-table",
-        ),
-        class_="table-scroll",
-    )
-
-
-def _hall_of_fame_table():
-    rows = compute_hall_of_fame(
-        players,
-        LEGACY_SEASONS_FILE,
-        _closed_tool_awards(),
-    )
-    if not rows:
-        return ui.div("Nog geen Hall of Fame-resultaten.", class_="empty-state")
-    table_rows = [
-        ui.tags.tr(
-            ui.tags.td(html.escape(row["Player"])),
-            ui.tags.td(str(row["Gold"]), class_="numeric rank-gold"),
-            ui.tags.td(str(row["Silver"]), class_="numeric rank-silver"),
-            ui.tags.td(str(row["Bronze"]), class_="numeric rank-bronze"),
-            ui.tags.td(str(row["RedLantern"]), class_="numeric rank-lantern"),
-        )
+def _season_choices(rows=None):
+    rows = load_seasons(SEASONS_FILE) if rows is None else rows
+    return {
+        row["Season"]: f"S{row['SeasonNumber']} · {row['Season']}"
         for row in rows
-    ]
-    return ui.div(
-        ui.tags.table(
-            ui.tags.thead(ui.tags.tr(
-                ui.tags.th("Speler"),
-                ui.tags.th("🥇 Goud", class_="rank-gold"),
-                ui.tags.th("🥈 Zilver", class_="rank-silver"),
-                ui.tags.th("🥉 Brons", class_="rank-bronze"),
-                ui.tags.th("🏮 Rode lantaarn", class_="rank-lantern"),
-            )),
-            ui.tags.tbody(*table_rows),
-            class_="data-table",
-        ),
-        class_="table-scroll",
+    }
+
+
+def _closed_season_choices(rows=None):
+    rows = load_seasons(SEASONS_FILE) if rows is None else rows
+    return {
+        row["Season"]: f"S{row['SeasonNumber']} · {row['Season']}"
+        for row in rows
+        if row["Status"] == "afgesloten"
+    } or {"": "Geen afgesloten seizoenen"}
+
+
+def _score_progress(play_date, tables=None):
+    """(complete tables, all tables) of a playday, from the saved scores."""
+    tables = _read_history().get(play_date, []) if tables is None else tables
+    saved = {
+        (row["Table"], row["Game"])
+        for row in load_scores(str(SCORES_FILE), play_date)
+        if row.get("Team1Score") is not None and row.get("Team2Score") is not None
+    }
+    complete = sum(
+        all(
+            (int(table), game) in saved
+            for game in range(1, len(get_matchups_for_table(table_players)) + 1)
+        )
+        for table, table_players in tables
     )
+    return complete, len(tables)
+
+
+def _js_input(name, value):
+    """onclick code that sends ``value`` to the Shiny input ``name`` as an event.
+
+    Plain buttons keep working when an output re-renders them, unlike action
+    buttons whose click count would reset. Only fixed tab names and ISO dates
+    are passed; htmltools escapes the attribute.
+    """
+    return (
+        f"window.Shiny && window.Shiny.setInputValue("
+        f"{json.dumps(name)}, {json.dumps(value)}, {{priority: 'event'}})"
+    )
+
+
+def _goto_button(label, tab, play_date=None, class_="secondary-button"):
+    return ui.tags.button(
+        label,
+        type="button",
+        class_=f"btn {class_}",
+        onclick=_js_input("goto", {"tab": tab, "date": play_date or ""}),
+    )
+
+
+def _publication_text(state):
+    """User-facing text for a publication check, and whether it is live."""
+    state = state or {}
+    status = state.get("status", "checking")
+    if status == "unconfigured":
+        return "Publieke site niet ingesteld (GITHUB_REPOSITORY ontbreekt).", False
+    if status == "checking":
+        return "Publieke site controleren…", False
+    if status == "live":
+        return (
+            f"De publieke site toont de huidige gegevens (gegevensversie {state.get('live', '')}).",
+            True,
+        )
+    if status == "outdated":
+        if state.get("started"):
+            return (
+                "Publicatie gestart. De publieke site is meestal binnen enkele "
+                "minuten bijgewerkt; controleer dan opnieuw.",
+                False,
+            )
+        return (
+            "De publieke site toont nog niet de laatste gegevens. "
+            "Publiceer om ze bij te werken.",
+            False,
+        )
+    return (
+        "De publieke site kon niet gecontroleerd worden. "
+        "Controleer de internetverbinding van de NAS.",
+        False,
+    )
+
+
+def _publication_view(state):
+    text, live = _publication_text(state)
+    return ui.div(
+        ui.p(text, class_="publication-text" + (" is-live" if live else "")),
+        ui.div(
+            ui.tags.button(
+                "Publiceren",
+                type="button",
+                class_="btn btn-primary",
+                onclick=_js_input("admin_action", "publish"),
+            ),
+            ui.tags.button(
+                "Opnieuw controleren",
+                type="button",
+                class_="btn secondary-button",
+                onclick=_js_input("admin_action", "check"),
+            ),
+            ui.tags.a(
+                "Publieke site ↗",
+                href=PUBLIC_SITE_URL,
+                target="_blank",
+                rel="noopener",
+                class_="public-site-link",
+            ) if PUBLIC_SITE_URL else None,
+            class_="action-row",
+        ),
+        class_="publication-status",
+        aria_live="polite",
+    )
+
+
+def _today_step(number, title, detail, done, actions=None):
+    return ui.tags.li(
+        ui.span("✓" if done else str(number), class_="today-step-marker", aria_hidden="true"),
+        ui.div(
+            ui.h3(title),
+            ui.p(detail, class_="today-step-detail"),
+            ui.span("Klaar" if done else "Nog te doen", class_="visually-hidden"),
+            actions,
+            class_="today-step-body",
+        ),
+        class_="today-step" + (" is-done" if done else ""),
+    )
+
+
+def _today_view(today, publication):
+    """Start screen: the steps of today's (or the nearest) playday."""
+    dates = _history_dates()
+    focus, kind = focus_playday(dates, today)
+    if focus is None:
+        return ui.div(
+            ui.p("Nog geen speeldagen.", class_="empty-state"),
+            _goto_button("Speeldag opmaken", TAB_DAY, class_="btn-primary"),
+            class_="today-view",
+        )
+    location = load_pairing_locations(HISTORY_FILE, REFERENCE_ADAPTER).get(focus, "")
+    tables = _read_history().get(focus, [])
+    sheet = _scoreblad_file_for_date(focus)
+    reserves_needed = required_reserve_count(focus, str(HISTORY_FILE))
+    reserves_named = sum(
+        1 for name in get_reserve_assignments(focus, RESERVE_ASSIGNMENTS_FILE).values()
+        if str(name).strip()
+    )
+    complete, total = _score_progress(focus, tables)
+    sheet_detail = f"Gemaakt: {sheet.name}." if sheet else "Nog niet gemaakt."
+    if reserves_needed:
+        sheet_detail += (
+            f" Reservenamen: {min(reserves_named, reserves_needed)} van "
+            f"{reserves_needed} ingevuld."
+        )
+    publication_detail, published = _publication_text(publication)
+    table_label = "tafel" if len(tables) == 1 else "tafels"
+    steps = [
+        _today_step(
+            1, "Indeling bewaard",
+            f"{len(tables)} {table_label}" + (f" · {location}" if location else ""),
+            True,
+        ),
+        _today_step(
+            2, "Scorebladen", sheet_detail, sheet is not None,
+            ui.div(_goto_button("Naar scorebladen", TAB_SHEETS, focus), class_="action-row"),
+        ),
+        _today_step(
+            3, "Scores", f"{complete} van {total} {table_label} volledig ingevuld.",
+            total > 0 and complete == total,
+            ui.div(_goto_button("Scores invoeren", TAB_SCORES, focus, "btn-primary"), class_="action-row"),
+        ),
+        _today_step(
+            4, "Gepubliceerd", publication_detail, published,
+            None if published else ui.div(
+                ui.tags.button(
+                    "Publiceren", type="button", class_="btn btn-primary",
+                    onclick=_js_input("admin_action", "publish"),
+                ),
+                ui.tags.button(
+                    "Opnieuw controleren", type="button", class_="btn secondary-button",
+                    onclick=_js_input("admin_action", "check"),
+                ),
+                class_="action-row",
+            ),
+        ),
+    ]
+    heading = {
+        "today": "Vandaag",
+        "next": "Volgende speeldag",
+        "last": "Laatste speeldag",
+    }[kind]
+    notice = None
+    if kind != "today":
+        notice = ui.div(
+            ui.p("Er is vandaag geen speeldag gepland."),
+            _goto_button("Speeldag opmaken", TAB_DAY),
+            class_="today-notice",
+        )
+    return ui.div(
+        notice,
+        ui.div(
+            ui.p(heading, class_="eyebrow"),
+            ui.h2(long_date_label(focus)),
+            class_="today-heading",
+        ),
+        ui.tags.ol(*steps, class_="today-steps"),
+        class_="today-view",
+    )
+
+
+def _admin_playdays(season=None):
+    """Compact playday list for Beheer: scores shortcut and delete."""
+    history = _history_for_season(season)
+    if not history:
+        return ui.div("Geen speeldagen in dit seizoen.", class_="empty-state")
+    locations = load_pairing_locations(HISTORY_FILE, REFERENCE_ADAPTER)
+    today = _today().isoformat()
+    rows = []
+    for play_date in sorted(history, reverse=True):
+        tables = history[play_date]
+        complete, total = _score_progress(play_date, tables)
+        location = locations.get(play_date, "")
+        details = [f"{total} {'tafel' if total == 1 else 'tafels'}", f"scores {complete}/{total}"]
+        if play_date > today:
+            details.insert(0, "gepland")
+        rows.append(ui.tags.li(
+            ui.div(
+                ui.strong(play_date),
+                ui.span(location, class_="playday-location") if location else None,
+                ui.span(" · ".join(details), class_="playday-meta"),
+                class_="playday-info",
+            ),
+            ui.div(
+                _goto_button("Scores", TAB_SCORES, play_date),
+                ui.tags.button(
+                    "Verwijder",
+                    type="button",
+                    class_="btn danger-button",
+                    aria_label=f"Verwijder speeldag {play_date}",
+                    onclick=_js_input("delete_playday", play_date),
+                ),
+                class_="playday-actions",
+            ),
+            class_="playday-row",
+        ))
+    return ui.tags.ul(*rows, class_="admin-list")
+
+
+def _admin_seasons():
+    rows = load_seasons(SEASONS_FILE)
+    if not rows:
+        return ui.div("Nog geen seizoenen.", class_="empty-state")
+
+    def number(row):
+        try:
+            return int(row["SeasonNumber"])
+        except (TypeError, ValueError):
+            return 0
+
+    items = []
+    for row in sorted(rows, key=number, reverse=True):
+        count = len(_history_dates(row["Season"]))
+        active = row["Status"] != "afgesloten"
+        items.append(ui.tags.li(
+            ui.div(
+                ui.strong(f"S{row['SeasonNumber']} · {row['Season']}"),
+                ui.span(
+                    f"{count} {'speeldag' if count == 1 else 'speeldagen'}",
+                    class_="playday-meta",
+                ),
+                class_="playday-info",
+            ),
+            ui.span(
+                "actief" if active else "afgesloten",
+                class_="season-badge" + (" is-active" if active else ""),
+            ),
+            class_="season-row",
+        ))
+    return ui.tags.ul(*items, class_="admin-list")
 
 
 def _score_input_id(table, game, team):
@@ -391,74 +550,10 @@ def _score_input(input_id, names, value):
     )
 
 
-def _standings_table(play_date=None, season=None):
-    rows = compute_standings(
-        str(SCORES_FILE),
-        play_date,
-        season=season,
-        history_filename=str(HISTORY_FILE),
-        reserve_assignments_filename=str(RESERVE_ASSIGNMENTS_FILE),
-    )
-    if not rows:
-        return ui.div("Nog geen scores ingevoerd.", class_="empty-state")
-
-    medal_classes = {0: "rank-gold", 1: "rank-silver", 2: "rank-bronze"}
-    medal_emojis = {0: "🥇", 1: "🥈", 2: "🥉"}
-    active_indices = [i for i, row in enumerate(rows) if row["games_played"] > 0]
-    last_active_index = active_indices[-1] if active_indices else None
-
-    table_rows = []
-    for index, row in enumerate(rows):
-        row_classes = []
-        emoji = ""
-        if index in medal_classes:
-            row_classes.append(medal_classes[index])
-            emoji = medal_emojis[index]
-        elif index == last_active_index:
-            row_classes.append("rank-lantern")
-            emoji = "🏮"
-
-        player_display = f"{emoji} {row['player']}" if emoji else row["player"]
-        tr_kwargs = {"class_": " ".join(row_classes)} if row_classes else {}
-
-        table_rows.append(
-            ui.tags.tr(
-                ui.tags.td(str(index + 1)),
-                ui.tags.td(html.escape(player_display)),
-                ui.tags.td(str(row["wins"])),
-                ui.tags.td(str(row["games_played"])),
-                ui.tags.td(str(row["points_for"])),
-                ui.tags.td(str(row["points_against"])),
-                ui.tags.td(str(row["point_diff"]), class_="pair-count"),
-                **tr_kwargs,
-            )
-        )
-
-    return ui.div(
-        ui.tags.table(
-            ui.tags.thead(ui.tags.tr(
-                ui.tags.th("#"), ui.tags.th("Speler"), ui.tags.th("Gewonnen"),
-                ui.tags.th("Gespeeld"), ui.tags.th("Voor"), ui.tags.th("Tegen"), ui.tags.th("Saldo")
-            )),
-            ui.tags.tbody(*table_rows),
-            class_="pairings-table standings-table",
-        ),
-        ui.p("* = reservespeler.", class_="reserve-footnote"),
-    )
-
-
 def _player_name(name, reserve=False):
     safe_name = html.escape(str(name))
     reserve_class = " reserve" if reserve or str(name).startswith("Reserve ") else ""
     return ui.HTML(f'<div class="player-chip{reserve_class}">{safe_name}</div>')
-
-
-def _delete_input_id(play_date):
-    return f"delete_{play_date.replace('-', '_')}"
-
-
-def _scores_input_id(play_date):
-    return f"scores_{play_date.replace('-', '_')}"
 
 
 def player_selector(player_names, selected=None):
@@ -558,250 +653,181 @@ def _table_cards(config, score=None):
     return ui.div(heading, ui.div(*cards, class_="tables-grid"), class_="configuration")
 
 
-def _history_cards(season=None):
-    history = _history_for_season(season)
-    if not history:
-        return ui.div("Nog geen speeldagen gevonden.", class_="empty-state")
-
-    today = date.today().isoformat()
-    future_dates = sorted(item for item in history if item > today)
-    played_dates = sorted((item for item in history if item <= today), reverse=True)
-    sections = []
-    locations = load_pairing_locations(HISTORY_FILE, REFERENCE_ADAPTER)
-    if future_dates:
-        sections.append(ui.h2("Toekomstige speeldag", class_="history-section-title"))
-
-    for play_date in future_dates + played_dates:
-        reserve_names = get_reserve_assignments(play_date, RESERVE_ASSIGNMENTS_FILE)
-        location = locations.get(play_date, "")
-        tables = [
-            ui.div(
-                ui.div(f"Tafel {table}", class_="history-table-title"),
-                ui.div(
-                    *[_player_name(
-                        reserve_names.get(player, player),
-                        reserve=player.startswith("Reserve "),
-                    ) for player in players],
-                    class_="history-players",
-                ),
-                class_="history-table",
-            )
-            for table, players in history[play_date]
-        ]
-        sections.append(
-            ui.div(
-                ui.div(
-                    ui.h3(
-                        f"{play_date} - {html.escape(location)}"
-                        if location else play_date
-                    ),
-                    ui.tags.button(
-                        "Scores", type="button", class_="scores-button",
-                        onclick=f"window.Shiny.setInputValue('score_navigation', '{play_date}', {{priority:'event'}})",
-                    ),
-                    ui.input_action_button(
-                        _delete_input_id(play_date), "Verwijder speeldag", class_="danger-button"
-                    ),
-                    class_="history-header",
-                ),
-                ui.div(*tables, class_="history-tables"),
-                class_="history-day",
-            )
-        )
-        if played_dates and play_date == played_dates[0]:
-            sections.insert(len(sections) - 1, ui.h2("Gespeelde dagen", class_="history-section-title"))
-    return ui.div(*sections)
-
-
 players = sorted(REFERENCE_ADAPTER.player_pool(), key=str.casefold)
-history_choices = _history_dates()
-seasons = load_seasons(SEASONS_FILE)
-active_season = get_active_season(SEASONS_FILE)
-season_choices = {
-    row["Season"]: f"S{row['SeasonNumber']} · {row['Season']}"
-    for row in seasons
-}
 
-app_ui = ui.page_fluid(
-    ui.tags.head(
-        ui.tags.meta(name="viewport", content="width=device-width, initial-scale=1"),
-        ui.tags.title("Manillen | Speeldagen"),
-        ui.tags.link(rel="icon", href="favicon.ico", type="image/x-icon"),
-        ui.tags.style(APP_CSS)
-    ),
-    ui.div(
-        ui.div("MANILLEN / SPEELDAGEN", class_="eyebrow"),
-        ui.h1("Maak ruimte voor nieuwe partners."),
-        ui.p("Plan tafels, bewaar de speeldag en houd bij wie al met wie speelde."),
-        class_="intro",
-    ),
-    ui.navset_tab(
-        ui.nav_panel(
-            "Nieuwe speeldag",
-            ui.div(
-                ui.input_date("play_date", "Speeldatum", value=date.today()),
-                ui.input_selectize(
-                    "play_location",
-                    "Locatie",
-                    {
-                        "": "Kies een bestaande locatie of typ een nieuwe",
-                        **_location_choices(),
-                    },
-                    selected="",
-                    options={
-                        "placeholder": "Kies of typ een locatie...",
-                        "create": True,
-                        "allowEmptyOption": True,
-                    },
-                ),
-                ui.input_select(
-                    "play_season",
-                    "Seizoen",
-                    season_choices,
-                    selected=active_season["Season"],
-                ),
-                player_selector(players, selected=players),
-                ui.input_action_button("generate", "Genereer indeling", class_="btn-primary"),
-                ui.input_select(
-                    "configuration_choice",
-                    "Indeling bekijken en bewaren",
-                    {"0": "Beste indeling"},
-                    selected="0",
-                ),
-                ui.output_ui("generation_status"),
-                ui.output_ui("configurations"),
-                ui.output_ui("confirmation_controls"),
-                class_="panel",
-            ),
+
+def app_ui(request):
+    """The page, built per visit so playdays and seasons are always current."""
+    seasons = load_seasons(SEASONS_FILE)
+    active_season = get_active_season(SEASONS_FILE)
+    season_choices = _season_choices(seasons)
+    dates = _history_dates()
+    date_choices = _date_choices(dates) or {"": "Nog geen speeldagen"}
+    focus, _ = focus_playday(dates, _today().isoformat())
+    return ui.page_fluid(
+        ui.tags.head(
+            ui.tags.meta(name="viewport", content="width=device-width, initial-scale=1"),
+            ui.tags.title("Manillen | Beheer"),
+            ui.tags.link(rel="icon", href="favicon.ico", type="image/x-icon"),
+            ui.tags.style(APP_CSS)
         ),
-        ui.nav_panel(
-            "Scorebladen",
+        ui.tags.header(
             ui.div(
-                ui.h2("Scorebladen"),
-                ui.p("Maak scorebladen voor een bestaande of net opgeslagen speeldag."),
-                ui.input_select("score_date", "Speeldag", history_choices or {"": "Geen historiek beschikbaar"}),
-                ui.layout_columns(
-                    ui.output_ui("reserve_fields"),
-                ),
-                ui.output_ui("reserve_warning"),
-                ui.output_ui("reserve_controls"),
-                ui.output_ui("scoreblad_actions"),
-                ui.output_ui("scoreblad_status"),
-                class_="panel",
+                ui.span("M", class_="brand-mark", aria_hidden="true"),
+                ui.span("MANILLEN · BEHEER"),
+                class_="admin-brand",
             ),
+            ui.tags.a(
+                "Publieke site ↗",
+                href=PUBLIC_SITE_URL,
+                target="_blank",
+                rel="noopener",
+                class_="public-site-link",
+            ) if PUBLIC_SITE_URL else None,
+            class_="admin-header",
         ),
-        ui.nav_panel(
-            "Scores invoeren",
-            ui.div(
-                ui.h2("Scores invoeren"),
-                ui.input_select("score_entry_date", "Speeldag", history_choices or {"": "Geen historiek beschikbaar"}),
-                ui.output_ui("score_entry_tables"),
+        ui.navset_tab(
+            ui.nav_panel(
+                "Vandaag",
+                ui.div(ui.output_ui("today_overview"), class_="panel"),
+                value=TAB_TODAY,
+            ),
+            ui.nav_panel(
+                "Speeldag",
                 ui.div(
-                    ui.p("", class_="score-unsaved-summary", aria_live="polite"),
-                    ui.output_ui("score_entry_status"),
-                    ui.output_ui("score_publish_status"),
-                    ui.div(
-                        ui.input_action_button(
-                            "save_scores",
-                            "Opslaan",
-                            class_="btn-success score-save-button",
-                        ),
-                        ui.input_action_button(
-                            "save_and_publish",
-                            "Opslaan en publiceren",
-                            class_="btn-primary score-save-button",
-                        ),
-                        class_="score-action-buttons",
+                    ui.h2("Speeldag opmaken"),
+                    ui.input_date("play_date", "Speeldatum", value=_today()),
+                    ui.input_selectize(
+                        "play_location",
+                        "Locatie",
+                        {
+                            "": "Kies een bestaande locatie of typ een nieuwe",
+                            **_location_choices(),
+                        },
+                        selected="",
+                        options={
+                            "placeholder": "Kies of typ een locatie...",
+                            "create": True,
+                            "allowEmptyOption": True,
+                        },
                     ),
-                    class_="score-actions",
+                    ui.input_select(
+                        "play_season",
+                        "Seizoen",
+                        season_choices,
+                        selected=active_season["Season"],
+                    ),
+                    player_selector(players, selected=players),
+                    ui.input_action_button("generate", "Genereer indeling", class_="btn-primary"),
+                    ui.input_select(
+                        "configuration_choice",
+                        "Indeling bekijken en bewaren",
+                        {"0": "Beste indeling"},
+                        selected="0",
+                    ),
+                    ui.output_ui("generation_status"),
+                    ui.output_ui("configurations"),
+                    ui.output_ui("confirmation_controls"),
+                    ui.output_ui("saved_day_actions"),
+                    class_="panel",
                 ),
-                ui.tags.script(SCORE_ENTRY_JS),
-                class_="panel score-panel",
+                value=TAB_DAY,
             ),
-        ),
-        ui.nav_panel(
-            "Tussenstand",
-            ui.div(
-                ui.h2("Tussenstand"),
-                ui.input_select(
-                    "standings_season",
-                    "Seizoen",
-                    {"": "Alle seizoenen", **season_choices},
-                    selected=active_season["Season"],
+            ui.nav_panel(
+                "Scorebladen",
+                ui.div(
+                    ui.h2("Scorebladen"),
+                    ui.p("Vul de reservenamen in en maak de scorebladen voor een speeldag."),
+                    ui.input_select("score_date", "Speeldag", date_choices, selected=focus or ""),
+                    ui.layout_columns(
+                        ui.output_ui("reserve_fields"),
+                    ),
+                    ui.output_ui("reserve_warning"),
+                    ui.output_ui("reserve_controls"),
+                    ui.output_ui("scoreblad_actions"),
+                    ui.output_ui("scoreblad_status"),
+                    class_="panel",
                 ),
-                ui.input_select(
-                    "standings_date",
-                    "Speeldag",
-                    {"": "Alle speeldagen", **{item: item for item in history_choices}},
+                value=TAB_SHEETS,
+            ),
+            ui.nav_panel(
+                "Scores invoeren",
+                ui.div(
+                    ui.h2("Scores invoeren"),
+                    ui.input_select("score_entry_date", "Speeldag", date_choices, selected=focus or ""),
+                    ui.output_ui("score_entry_tables"),
+                    ui.div(
+                        ui.p("", class_="score-unsaved-summary", aria_live="polite"),
+                        ui.output_ui("score_entry_status"),
+                        ui.output_ui("score_publish_status"),
+                        ui.div(
+                            ui.input_action_button(
+                                "save_scores",
+                                "Opslaan",
+                                class_="btn-success score-save-button",
+                            ),
+                            ui.input_action_button(
+                                "save_and_publish",
+                                "Opslaan en publiceren",
+                                class_="btn-primary score-save-button",
+                            ),
+                            class_="score-action-buttons",
+                        ),
+                        class_="score-actions",
+                    ),
+                    ui.tags.script(SCORE_ENTRY_JS),
+                    class_="panel score-panel",
                 ),
-                ui.output_ui("standings"),
-                class_="panel",
+                value=TAB_SCORES,
             ),
-        ),
-        ui.nav_panel(
-            "Speeldagen",
-            ui.div(
-                ui.h2("Speeldagen"),
-                ui.input_select(
-                    "history_season",
-                    "Seizoen",
-                    {"": "Alle seizoenen", **season_choices},
-                    selected=active_season["Season"],
+            ui.nav_panel(
+                "Beheer",
+                ui.div(
+                    ui.h2("Beheer"),
+                    ui.tags.section(
+                        ui.h3("Publiceren"),
+                        ui.output_ui("admin_publication"),
+                        class_="admin-section",
+                    ),
+                    ui.tags.section(
+                        ui.h3("Speeldagen"),
+                        ui.input_select(
+                            "admin_season",
+                            "Seizoen",
+                            {"": "Alle seizoenen", **season_choices},
+                            selected=active_season["Season"],
+                        ),
+                        ui.output_ui("admin_playdays"),
+                        class_="admin-section",
+                    ),
+                    ui.tags.section(
+                        ui.h3("Seizoenen"),
+                        ui.output_ui("admin_seasons"),
+                        ui.div(
+                            ui.input_action_button("new_season", "Nieuw seizoen starten", class_="btn-primary"),
+                            class_="action-row",
+                        ),
+                        ui.div(
+                            ui.input_select(
+                                "reopen_season",
+                                "Afgesloten seizoen heropenen",
+                                _closed_season_choices(seasons),
+                            ),
+                            ui.input_action_button("reopen_season_action", "Heropen seizoen"),
+                            class_="reopen-season",
+                        ),
+                        ui.output_ui("season_status"),
+                        class_="admin-section",
+                    ),
+                    class_="panel",
                 ),
-                ui.input_action_button("publish_mirror", "Publiceer data", class_="btn-primary"),
-                ui.output_ui("publish_status"),
-                ui.output_ui("history"),
-                class_="panel",
+                value=TAB_ADMIN,
             ),
+            id="tabs",
+            selected=TAB_TODAY,
         ),
-        ui.nav_panel(
-            "Seizoenen",
-            ui.div(
-                ui.h2("Seizoenen"),
-                ui.input_action_button("new_season", "Nieuw seizoen", class_="btn-primary"),
-                ui.input_select(
-                    "reopen_season",
-                    "Afgesloten seizoen heropenen",
-                    {
-                        row["Season"]: f"S{row['SeasonNumber']} · {row['Season']}"
-                        for row in seasons
-                        if row["Status"] == "afgesloten"
-                    } or {"": "Geen afgesloten seizoenen"},
-                ),
-                ui.input_action_button("reopen_season_action", "Heropen seizoen"),
-                ui.output_ui("season_status"),
-                ui.output_ui("seasons_overview"),
-                class_="panel",
-            ),
-        ),
-        ui.nav_panel(
-            "Hall of Fame",
-            ui.div(
-                ui.h2("Hall of Fame"),
-                ui.output_ui("hall_of_fame"),
-                class_="panel",
-            ),
-        ),
-        ui.nav_panel(
-            "Paringen",
-            ui.div(
-                ui.h2("Paringen"),
-                ui.p("Overzicht van hoe vaak elke combinatie al samen speelde."),
-                ui.input_selectize(
-                    "pairing_player",
-                    "Filter op speler",
-                    choices={"": "Alle spelers", **{player: player for player in players}},
-                    selected="",
-                    options={"placeholder": "Typ een naam...", "allowEmptyOption": True},
-                ),
-                ui.output_ui("pairings"),
-                class_="panel",
-            ),
-        ),
-        id="tabs",
-    ),
-    class_="app-shell",
-)
+        class_="app-shell",
+    )
 
 
 def server(input: Inputs, output: Outputs, session: Session):
@@ -816,9 +842,129 @@ def server(input: Inputs, output: Outputs, session: Session):
     publish_running = reactive.Value(False)
     reserve_message = reactive.Value[tuple[str, str] | None](None)
     season_message = reactive.Value[tuple[str, str] | None](None)
-    season_clicks = reactive.Value[dict[str, int]]({})
-    delete_clicks = reactive.Value[dict[str, int]]({})
     pending_delete = reactive.Value[str | None](None)
+    saved_date = reactive.Value[str | None](None)
+    playday_message = reactive.Value[tuple[str, str] | None](None)
+    preferred_date = reactive.Value[str | None](None)
+    publication_started = reactive.Value(False)
+    publication_requests = reactive.Value(0)
+
+    @reactive.extended_task
+    async def publication_check(site_url, data_dir):
+        """Compare the current data with the live public site, off the UI."""
+        if not site_url:
+            return {"status": "unconfigured"}
+        try:
+            local = await asyncio.to_thread(snapshot_build_id, data_dir)
+            live = await asyncio.to_thread(fetch_live_build_id, site_url)
+        except Exception:
+            return {"status": "error"}
+        return {"status": publication_state(local, live), "local": local, "live": live}
+
+    @reactive.effect
+    def start_publication_check():
+        history_refresh()
+        score_refresh()
+        publication_requests()
+        publication_check.invoke(PUBLIC_SITE_URL, DATA_DIR)
+
+    def current_publication():
+        status = publication_check.status()
+        if status == "success":
+            state = dict(publication_check.result())
+        elif status == "error":
+            state = {"status": "error"}
+        else:
+            state = {"status": "checking"}
+        if state["status"] == "outdated" and publication_started():
+            state["started"] = True
+        return state
+
+    @reactive.effect
+    def forget_started_publication():
+        if publication_check.status() == "success" and publication_check.result().get("status") == "live":
+            with reactive.isolate():
+                publication_started.set(False)
+
+    @reactive.effect
+    def refresh_date_choices():
+        """Keep the playday selects current after a save or delete."""
+        history_refresh()
+        with reactive.isolate():
+            preferred = preferred_date()
+            current = {
+                name: input[name]() if name in input else None
+                for name in ("score_date", "score_entry_date")
+            }
+            preferred_date.set(None)
+        dates = _history_dates()
+        choices = _date_choices(dates) or {"": "Nog geen speeldagen"}
+        focus, _ = focus_playday(dates, _today().isoformat())
+        for name, value in current.items():
+            if preferred in dates:
+                selected = preferred
+            elif value in dates:
+                selected = value
+            else:
+                selected = focus or ""
+            ui.update_select(name, choices=choices, selected=selected)
+
+    @reactive.effect
+    @reactive.event(input.goto)
+    def goto():
+        target = input.goto() or {}
+        tab = target.get("tab")
+        play_date = target.get("date") or ""
+        if play_date and play_date in _history_dates():
+            if tab == TAB_SHEETS:
+                ui.update_select("score_date", selected=play_date)
+            elif tab == TAB_SCORES:
+                ui.update_select("score_entry_date", selected=play_date)
+        if tab in TABS:
+            ui.update_navset("tabs", selected=tab)
+
+    @render.ui
+    def today_overview():
+        history_refresh()
+        score_refresh()
+        scoreblad_path()
+        return _today_view(_today().isoformat(), current_publication())
+
+    @render.ui
+    def admin_publication():
+        message = publish_message()
+        status = None
+        if message and message[0] == "error":
+            status = ui.div(message[1], class_="status error-status")
+        return ui.div(status, _publication_view(current_publication()))
+
+    @render.ui
+    def admin_playdays():
+        history_refresh()
+        score_refresh()
+        message = playday_message()
+        status = ui.div(message[1], class_="status error-status") if message else None
+        return ui.div(status, _admin_playdays(input.admin_season() or None))
+
+    @render.ui
+    def admin_seasons():
+        history_refresh()
+        return _admin_seasons()
+
+    @render.ui
+    def saved_day_actions():
+        play_date = saved_date()
+        if not play_date:
+            return ui.HTML("")
+        return ui.div(
+            ui.p(f"Volgende stap voor {play_date}:"),
+            ui.div(
+                _goto_button("Scorebladen maken", TAB_SHEETS, play_date, "btn-primary"),
+                _goto_button("Scores invoeren", TAB_SCORES, play_date),
+                class_="action-row",
+            ),
+            class_="next-steps",
+        )
 
     @reactive.effect
     @reactive.event(input.generate)
@@ -833,6 +979,7 @@ def server(input: Inputs, output: Outputs, session: Session):
                 raise ValueError("Er kon geen geldige indeling worden gevonden.")
             configuration_state.set(results)
             selected_config.set(0)
+            saved_date.set(None)
             ui.update_select(
                 "configuration_choice",
                 choices={
@@ -917,6 +1064,7 @@ def server(input: Inputs, output: Outputs, session: Session):
     def save_config():
         try:
             _, config = configuration_state()[selected_config() or 0]
+            play_date = str(input.play_date())
             update_pairs_in_csv(
                 config,
                 str(CSV_PAIRINGS),
@@ -925,27 +1073,14 @@ def server(input: Inputs, output: Outputs, session: Session):
                 season=input.play_season(),
                 location=input.play_location() or "",
             )
-            generation_message.set(("success", f"Speeldag {input.play_date()} is bewaard."))
+            generation_message.set(("success", f"Speeldag {play_date} is bewaard."))
+            configuration_state.set([])
+            saved_date.set(play_date)
+            preferred_date.set(play_date)
             history_refresh.set(history_refresh() + 1)
             ui.modal_remove()
         except Exception as error:
             generation_message.set(("error", f"Opslaan mislukt: {error}"))
-
-    @render.ui
-    def history():
-        history_refresh()
-        return _history_cards(input.history_season() or None)
-
-    @render.ui
-    def seasons_overview():
-        history_refresh()
-        score_refresh()
-        return _seasons_overview()
-
-    @render.ui
-    def hall_of_fame():
-        score_refresh()
-        return _hall_of_fame_table()
 
     @render.ui
     def season_status():
@@ -1037,15 +1172,8 @@ def server(input: Inputs, output: Outputs, session: Session):
             }
             new_active = get_active_season(SEASONS_FILE)
             ui.update_select("play_season", choices=choices, selected=new_active["Season"])
-            ui.update_select("standings_season", choices={"": "Alle seizoenen", **choices}, selected=new_active["Season"])
-            ui.update_select("history_season", choices={"": "Alle seizoenen", **choices}, selected=new_active["Season"])
-            ui.update_select(
-                "reopen_season",
-                choices={
-                    row["Season"]: f"S{row['SeasonNumber']} · {row['Season']}"
-                    for row in updated if row["Status"] == "afgesloten"
-                },
-            )
+            ui.update_select("admin_season", choices={"": "Alle seizoenen", **choices}, selected=new_active["Season"])
+            ui.update_select("reopen_season", choices=_closed_season_choices(updated))
             season_message.set(("success", f"Seizoen {new_active['Season']} is gestart."))
             ui.modal_remove()
             history_refresh.set(history_refresh() + 1)
@@ -1067,45 +1195,12 @@ def server(input: Inputs, output: Outputs, session: Session):
             }
             active = get_active_season(SEASONS_FILE)
             ui.update_select("play_season", choices=choices, selected=active["Season"])
-            ui.update_select("standings_season", choices={"": "Alle seizoenen", **choices}, selected=active["Season"])
-            ui.update_select("history_season", choices={"": "Alle seizoenen", **choices}, selected=active["Season"])
-            ui.update_select(
-                "reopen_season",
-                choices={
-                    row["Season"]: f"S{row['SeasonNumber']} · {row['Season']}"
-                    for row in updated if row["Status"] == "afgesloten"
-                },
-            )
+            ui.update_select("admin_season", choices={"": "Alle seizoenen", **choices}, selected=active["Season"])
+            ui.update_select("reopen_season", choices=_closed_season_choices(updated))
             season_message.set(("success", f"Seizoen {label} is heropend."))
+            history_refresh.set(history_refresh() + 1)
         except Exception as error:
             season_message.set(("error", f"Seizoen heropenen mislukt: {error}"))
-
-    @reactive.effect
-    def update_standings_dates():
-        selected_season = input.standings_season() or None
-        choices = {
-            item: item for item in _history_dates(selected_season)
-        }
-        ui.update_select(
-            "standings_date",
-            choices={"": "Alle speeldagen", **choices},
-            selected="",
-        )
-
-    @reactive.effect
-    @reactive.event(input.score_navigation)
-    def scores_navigation():
-        play_date = input.score_navigation()
-        ui.update_select("score_entry_date", selected=play_date)
-        ui.update_navset("tabs", selected="Scores invoeren")
-
-    @render.ui
-    def publish_status():
-        message = publish_message()
-        if not message:
-            return ui.HTML("")
-        kind, text = message
-        return ui.div(text, class_=f"status {'error-status' if kind == 'error' else ''}")
 
     async def run_publication():
         """Start the GitHub publication; return True when it was started."""
@@ -1113,7 +1208,6 @@ def server(input: Inputs, output: Outputs, session: Session):
             return False
         publish_running.set(True)
         publish_message.set(("running", "Publiceren..."))
-        ui.update_action_button("publish_mirror", label="Publiceren...", disabled=True)
         ui.update_action_button("save_and_publish", disabled=True)
         try:
             play_date = input.score_date()
@@ -1130,8 +1224,10 @@ def server(input: Inputs, output: Outputs, session: Session):
             await asyncio.to_thread(trigger_mirror_workflow, DATA_DIR)
             publish_message.set((
                 "success",
-                "Publicatie gestart. GitHub Actions verwerkt de update.",
+                "Publicatie gestart. De publieke site is meestal binnen enkele minuten bijgewerkt.",
             ))
+            publication_started.set(True)
+            publication_requests.set(publication_requests() + 1)
             return True
         except GitHubPublishError as error:
             publish_message.set(("error", str(error)))
@@ -1142,14 +1238,16 @@ def server(input: Inputs, output: Outputs, session: Session):
             ))
         finally:
             publish_running.set(False)
-            ui.update_action_button("publish_mirror", label="Publiceer data", disabled=False)
             ui.update_action_button("save_and_publish", disabled=False)
         return False
 
     @reactive.effect
-    @reactive.event(input.publish_mirror)
-    async def publish_mirror():
-        await run_publication()
+    @reactive.event(input.admin_action)
+    async def admin_action():
+        if input.admin_action() == "publish":
+            await run_publication()
+        else:
+            publication_requests.set(publication_requests() + 1)
 
     @render.ui
     def score_publish_status():
@@ -1158,11 +1256,6 @@ def server(input: Inputs, output: Outputs, session: Session):
             return ui.HTML("")
         kind, text = message
         return ui.div(text, class_=f"status {'error-status' if kind == 'error' else ''}")
-
-    @render.ui
-    def pairings():
-        history_refresh()
-        return _pairings_table(input.pairing_player() or None)
 
     @render.ui
     def score_entry_tables():
@@ -1269,38 +1362,28 @@ def server(input: Inputs, output: Outputs, session: Session):
         }.get(kind, "status")
         return ui.div(text, class_=status_class)
 
-    @render.ui
-    def standings():
-        score_refresh()
-        selected_date = input.standings_date() or None
-        selected_season = input.standings_season() or None
-        return _standings_table(selected_date, selected_season)
-
     @reactive.effect
-    def delete_handlers():
-        history_refresh()
-        clicks = delete_clicks()
-        for play_date in _history_dates():
-            button = getattr(input, _delete_input_id(play_date))
-            current = button() or 0
-            if current > clicks.get(play_date, 0):
-                delete_clicks.set({**clicks, play_date: current})
-                pending_delete.set(play_date)
-                ui.modal_show(
-                    ui.modal(
-                        ui.h4("Speeldag verwijderen?"),
-                        ui.p(
-                            f"Weet je zeker dat je speeldag {play_date} wil verwijderen? "
-                            "Dit decrementeert ook de paartellingen."
-                        ),
-                        ui.div(
-                            ui.input_action_button("confirm_delete", "Ja, verwijder", class_="danger-button"),
-                            ui.input_action_button("cancel_delete", "Annuleren"),
-                            class_="d-flex gap-2",
-                        ),
-                        easy_close=False,
-                    )
-                )
+    @reactive.event(input.delete_playday)
+    def request_delete():
+        play_date = input.delete_playday()
+        if play_date not in _history_dates():
+            return
+        pending_delete.set(play_date)
+        ui.modal_show(
+            ui.modal(
+                ui.h4("Speeldag verwijderen?"),
+                ui.p(
+                    f"Weet je zeker dat je speeldag {play_date} wil verwijderen? "
+                    "Dit verlaagt ook de paartellingen."
+                ),
+                ui.div(
+                    ui.input_action_button("confirm_delete", "Ja, verwijder", class_="danger-button"),
+                    ui.input_action_button("cancel_delete", "Annuleren"),
+                    class_="d-flex gap-2",
+                ),
+                easy_close=False,
+            )
+        )
 
     @reactive.effect
     @reactive.event(input.cancel_delete)
@@ -1320,10 +1403,11 @@ def server(input: Inputs, output: Outputs, session: Session):
                 csv_filename=str(CSV_PAIRINGS),
                 history_filename=str(HISTORY_FILE),
             )
+            if saved_date() == play_date:
+                saved_date.set(None)
             history_refresh.set(history_refresh() + 1)
-            ui.update_select("score_date", choices=_history_dates(), selected=None)
         except Exception as error:
-            generation_message.set(("error", f"Verwijderen mislukt: {error}"))
+            playday_message.set(("error", f"Verwijderen mislukt: {error}"))
         finally:
             pending_delete.set(None)
             ui.modal_remove()

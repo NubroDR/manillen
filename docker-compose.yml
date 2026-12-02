@@ -17,3 +17,4 @@ services:
       GITHUB_REPOSITORY: ${GITHUB_REPOSITORY}
       GITHUB_WORKFLOW: ${GITHUB_WORKFLOW:-publish-mirror.yml}
       GITHUB_REF: ${GITHUB_REF:-main}
+      PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:-}

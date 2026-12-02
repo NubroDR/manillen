@@ -40,18 +40,18 @@ Kortom: als een wijziging "groot" is, dan is een README-update verplicht. Als ee
 
 - Spelers selecteren met een typeahead-selector.
 - Automatisch tafels van vier spelers indelen met zo weinig mogelijk herhaalde partners.
-- Indelingen bewaren en eerdere speeldagen bekijken of verwijderen.
+- Indelingen bewaren; speeldagen verwijderen via **Beheer** in de beheer-app.
 - Speeldagen tonen spelers per tafel, gerangschikt op W-L; de volledige matchups en scores staan apart in Scores.
 - Excel-scorebladen genereren vanuit een opgeslagen speeldag, met alleen het benodigde aantal reservevelden.
 - Reservenamen per speeldag opslaan en automatisch opnieuw laden; reserves krijgen een afwijkende Excel-stijl.
 - Scores voor de drie 2v2-spellen per tafel invoeren.
 - Gelijke scores worden geweigerd; bestaande gelijke uitslagen blijven ongewijzigd, tellen niet mee in klassementen en worden als ongeldig aangeduid.
 - Alle ingevulde scores voor een speeldag met één knop opslaan; onvolledige spellen worden overgeslagen met een melding.
-- Een tussenstand en speeldaggeschiedenis bekijken met een seizoensfilter.
-- Historische seizoenen en de Hall of Fame bekijken.
+- Op de publieke site: tussenstand, speeldagen, scores, parenhistoriek, seizoenen en Hall of Fame bekijken (de beheer-app toont deze overzichten niet meer).
+- Startscherm **Vandaag** in de beheer-app met de stappen van de speeldag: indeling, scorebladen, scores en of de publieke site al bijgewerkt is.
 - Doorklikbare spelersnavigatie in de statische mirror: op elke pagina is de spelersnaam zelf de link naar het profiel. De naam oogt als gewone tekst (geen blauw, geen onderstreping), kleurt bij hover/focus in de accentkleur met tooltip "Ga naar profiel" en heeft een tikzone van 44×44 px. Reserveplaatsen en ingevulde reserves (`*`) zijn geen link. Profielpagina's tonen seizoensresultaten en geregistreerde speeldagen met locaties.
 - Spelersprofielen tonen aantal speeldagen, W-L, winstpercentage ("niet beschikbaar" bij 0 spellen), saldo, 3-0-tafels, Hall-of-Fame-prijzen, plaats per seizoen, rankingverloop (inline SVG met tabel), recente vorm over de laatste vijf speeldagen en een partneroverzicht. Alles wordt in Python berekend (`manillen_core/profile_helpers.py`); spellen als ingevulde reserve tellen niet mee voor het eigen profiel.
-- Een alleen-lezen publieke site publiceren naar GitHub Pages (statische site sinds de cutover van 2026-12-02).
+- De publieke site publiceren naar GitHub Pages (statische site sinds de cutover van 2026-12-02).
 
 ## Projectstructuur
 
@@ -211,6 +211,20 @@ python -m http.server --directory "<previewmap>" 8000
 
 In De statische mirror toont W-L-resultaten op Speeldagen pas na afloop van de speeldag in de tijdzone `Europe/Amsterdam`; de pagina ververst de status bij een datumwissel. Tot die tijd toont de tafel de spelerslijst zonder uitslagen. Na afloop staan de spelers verticaal gerangschikt op W-L met een plaatsnummer: de plaats volgt uit (gewonnen, gespeeld), gelijke waarden delen een plaats (bv. 1, 2, 2, 2) en het saldo telt niet mee. Een tafel zonder drie geldige spellen krijgt het label Onvolledig; een dubbele spelrij (zelfde datum, tafel en spelnummer) telt nergens mee, ook niet in Tussenstand en profielen, en wordt bij de tafel gemeld. ingevulde reservespelers krijgen, net als in Scores en de Tussenstand, een `*` achter hun naam. Tussenstand en Scores filteren per seizoen (zonder optie voor alle seizoenen); oude seizoenen zonder individuele scores (`hasIndividualData: false`) staan grijs en niet-kiesbaar in de seizoenfilters, en een link naar zo'n seizoen valt terug op het actieve seizoen. Een spelersprofiel heeft geen filters: het toont zelf alle seizoenen met data; Seizoenen toont één overzichtsrij per seizoen en linkt naar de speeldagen wanneer die beschikbaar zijn. Mobiele tabellen blijven tabellen en kunnen horizontaal worden verschoven zonder pagina-overflow. Om verspringen tijdens het laden te vermijden (CLS) maakt een klein inline script in `site/index.html` vóór de eerste weergave lege plaatshouders voor de filters van de route; de aantallen moeten gelijk blijven aan `filterFieldCount` in `site/app.js` (de snapshottest controleert dit). De laadstatus is schermhoog, zodat de voettekst pas na het laden in beeld komt.
 
+## Beheer-app (NAS)
+
+De NAS-app is de **beheer-app** voor de organisator; alle overzichten om te bekijken staan op de publieke site. De app heeft vijf tabbladen, mobile-first:
+
+1. **Vandaag** (start): de speeldag van vandaag, anders de volgende geplande, anders de laatste. De vier stappen zijn indeling bewaard, scorebladen (met ingevulde reservenamen), scores (*x van y tafels volledig ingevuld*) en gepubliceerd, elk met een knop naar het juiste tabblad en de juiste datum. Zonder speeldag vandaag staat er een knop **Speeldag opmaken**.
+2. **Speeldag**: datum (standaard vandaag in `Europe/Brussels`), locatie, seizoen, spelers en indeling genereren en bewaren. Na het bewaren verschijnen knoppen naar **Scorebladen** en **Scores invoeren** voor die datum.
+3. **Scorebladen**: reservenamen, genereren en downloaden.
+4. **Scores invoeren**: zie hieronder.
+5. **Beheer**: *Publiceren* (status en knoppen), *Speeldagen* (lijst per seizoen met tafels en scorestatus, knop naar de scores en **Verwijder** met bevestiging) en *Seizoenen* (lijst met status, nieuw seizoen starten, afgesloten seizoen heropenen).
+
+De kop linkt naar de publieke site. De pagina wordt per bezoek opgebouwd, zodat een herladen altijd de actuele speeldagen en seizoenen toont; na bewaren of verwijderen worden de datumkeuzes meteen bijgewerkt.
+
+**Publicatiestatus.** De beheer-app berekent de `buildId` die een publicatie van de huidige data zou krijgen (`snapshot_build_id` in `generate_static_snapshot.py`, een inhoudshash, zonder iets te schrijven) en vergelijkt die met `data/manifest.json` van de live site (`manillen_core/admin_helpers.py`). Gelijk betekent dat de publieke site de huidige gegevens toont. Dat gebeurt in de achtergrond (Shiny `ExtendedTask`) bij het openen, na opslaan of verwijderen, na publiceren en via **Opnieuw controleren**. Is de site niet bereikbaar, dan meldt de app dat de controle niet lukte; publiceren blijft gewoon mogelijk.
+
 ## Tafelindeling en scores
 
 De indeling gebruikt een greedy-algoritme. Het algoritme probeert meerdere startvolgordes, vormt telkens de best mogelijke groep van vier en minimaliseert eerst de meest herhaalde paring in de configuratie. Daarna gebruikt het het aantal herhaalde paringen en de totale paringtelling als tie-breakers. Reservespelers worden toegevoegd wanneer het aantal aanwezigen geen veelvoud van vier is; twee reservespelers komen niet samen aan één tafel.
@@ -221,7 +235,7 @@ In de tussenstand worden spelers eerst gesorteerd op gewonnen spellen, daarna op
 
 ## Seizoenen en prijzen
 
-`data/seasons.csv` is het register van tool-seizoenen met uitsluitend `Season`, `SeasonNumber`, `SeasonStartYear` en `Status`. Een nieuwe speeldag krijgt standaard het actieve seizoen, maar het seizoen is vóór het bewaren te kiezen. `pairings_history.csv` bewaart `Season` en `Location` per tafelrij; oude bestanden krijgen deze kolommen veilig toegevoegd en een ontbrekend seizoen wordt als `2026-2027` gelezen. De locatie is te kiezen uit eerder gebruikte locaties of als nieuwe locatie in te voeren, en verschijnt op de tabbladen **Speeldagen** en **Seizoenen**.
+`data/seasons.csv` is het register van tool-seizoenen met uitsluitend `Season`, `SeasonNumber`, `SeasonStartYear` en `Status`. Een nieuwe speeldag krijgt standaard het actieve seizoen, maar het seizoen is vóór het bewaren te kiezen. `pairings_history.csv` bewaart `Season` en `Location` per tafelrij; oude bestanden krijgen deze kolommen veilig toegevoegd en een ontbrekend seizoen wordt als `2026-2027` gelezen. De locatie is te kiezen uit eerder gebruikte locaties of als nieuwe locatie in te voeren, en verschijnt op de publieke site (Speeldagen en Seizoenen) en in **Beheer**.
 
 Bij de eerste migratie wordt vóór wijziging van `pairings_history.csv` verplicht één backup gemaakt als `pairings_history.csv.bak-pre-seasons`; een bestaande backup wordt nooit overschreven. De migratie schrijft eerst naar een tijdelijk bestand en vervangt het origineel alleen na een geslaagde write. De startup kopieert ontbrekende seedbestanden naar `/app/data`, maar vervangt geen bestaande bestanden.
 
@@ -229,11 +243,11 @@ De Docker-entrypoint seedt alleen bestanden die ontbreken in `MANILLEN_DATA_DIR`
 
 **Maak vóór de eerste redeploy handmatig een volledige kopie van `/volume1/manillen_data` naar een veilige backup-locatie.** De automatische historybackup is aanvullend en vervangt deze NAS-backup niet.
 
-`Tussenstand` en `Speeldagen` starten met een filter op het actieve seizoen en kunnen naar eerdere seizoenen worden geschakeld. Tussenstand behoudt ook de keuze voor één specifieke speeldag. `Nieuw seizoen` toont eerst de eindstand ter controle; na bevestiging sluit het huidige seizoen en maakt het volgende actief. Een afgesloten seizoen kan worden heropend zolang er geen later seizoen actief is.
+Seizoenen worden beheerd in **Beheer > Seizoenen** van de beheer-app: een compacte lijst met status en aantal speeldagen. **Nieuw seizoen starten** toont eerst de eindstand ter controle; na bevestiging sluit het huidige seizoen en maakt het volgende actief. Een afgesloten seizoen kan worden heropend zolang er geen later seizoen actief is.
 
 Tool-seizoenen kennen prijzen alleen toe als ze zijn afgesloten. De berekening gebruikt de getoonde rangschikking en spelers uit `AllPlayers.csv`; minimaal drie gespeelde spellen zijn vereist. Reserves zijn uitgesloten van prijzen en Hall of Fame. Bij minder dan vier eligible spelers kan volgens de gekozen regel een speler zowel een medaille als de rode lantaarn krijgen. De prijzen worden steeds uit scores berekend en niet apart opgeslagen.
 
-De tabbladen **Seizoenen** en **Hall of Fame** bevatten de historische seizoenen uit `seasons_history.csv` en, voor legacy-seizoenen, de speeldagen uit `seasons_playdays_legacy.csv`. Het seizoenenoverzicht toont de seizoenen antichronologisch en aanwezigen per speeldag apart van de poolgrootte; voor tool-seizoenen worden speeldagen en aanwezigen uit `pairings_history.csv` afgeleid. Ties tellen voor iedere betrokken speler. De Hall of Fame toont alle huidige poolspelers, ook met nul prijzen, plus voormalige spelers met historische prijzen; de sortering is aflopend op goud, zilver en brons, daarna oplopend op aantal rode lantaarns. `hall_of_fame_check.csv` wordt uitsluitend als testfixture gebruikt en nooit door de entrypoint, `publish_mirror.py` of `github_publish.py` gekopieerd.
+De publieke pagina's **Seizoenen** en **Hall of Fame** bevatten de historische seizoenen uit `seasons_history.csv` en, voor legacy-seizoenen, de speeldagen uit `seasons_playdays_legacy.csv`. Het seizoenenoverzicht toont de seizoenen antichronologisch en aanwezigen per speeldag apart van de poolgrootte; voor tool-seizoenen worden speeldagen en aanwezigen uit `pairings_history.csv` afgeleid. Ties tellen voor iedere betrokken speler. De Hall of Fame toont alle huidige poolspelers, ook met nul prijzen, plus voormalige spelers met historische prijzen; de sortering is aflopend op goud, zilver en brons, daarna oplopend op aantal rode lantaarns. `hall_of_fame_check.csv` wordt uitsluitend als testfixture gebruikt en nooit door de entrypoint, `publish_mirror.py` of `github_publish.py` gekopieerd.
 
 ## NAS-hosting
 
@@ -258,7 +272,7 @@ De volledige NAS-app en de read-only GitHub Pages-app zijn aparte deployments. D
 
 ### NAS -> GitHub Pages-publicatie voorbereiden
 
-In de NAS-app staat in het tabblad Geschiedenis de knop **Publiceer data**. De nieuwe code genereert eerst lokaal een afgeleide JSON-snapshot, verpakt alleen JSON in `static_snapshot.zip`, uploadt dat ene bestand via de GitHub Contents API en start daarna de workflow via `workflow_dispatch`. De workflow assembleert de statische site, vervangt `docs/` in de workflow-checkout en commit alleen de gegenereerde site. Een succesmelding betekent alleen dat de workflow is gestart; GitHub Pages kan daarna nog enige tijd nodig hebben.
+In de beheer-app publiceer je via **Opslaan en publiceren** (Scores invoeren), **Publiceren** op het startscherm **Vandaag** of **Beheer > Publiceren**. De code genereert eerst lokaal een afgeleide JSON-snapshot, verpakt alleen JSON in `static_snapshot.zip`, uploadt dat ene bestand via de GitHub Contents API en start daarna de workflow via `workflow_dispatch`. De workflow assembleert de statische site, vervangt `docs/` in de workflow-checkout en commit alleen de gegenereerde site. Een succesmelding betekent alleen dat de workflow is gestart; GitHub Pages kan daarna nog enige tijd nodig hebben.
 
 De publieke projectsite staat op `https://nubrodr.github.io/manillen/`. De URL `https://nubrodr.github.io/` is alleen de gebruikerssite van GitHub en verwijst niet automatisch naar deze repository.
 
@@ -268,6 +282,7 @@ Stel in Portainer de volgende environment variables in voor de container:
 - `GITHUB_REPOSITORY`: verplicht, in de vorm `owner/repository`.
 - `GITHUB_WORKFLOW`: verplicht; voor de meegeleverde workflow is dit `publish-mirror.yml`.
 - `GITHUB_REF`: optioneel; de ref waarop de workflow dispatcht, standaard `main`.
+- `PUBLIC_SITE_URL`: optioneel; de URL van de publieke site (alleen `https://`). Zonder deze variabele leidt de beheer-app de GitHub Pages-URL af uit `GITHUB_REPOSITORY` (`NubroDR/manillen` → `https://nubrodr.github.io/manillen/`).
 
 De meegeleverde workflow staat in `.github/workflows/publish-mirror.yml` en kan handmatig of via de NAS-knop worden gestart. De token wordt uitsluitend uit de environment gelezen en wordt nooit in de UI, logs of foutmeldingen getoond. De NAS-app commit niets; de workflow commit alleen de statische uitvoer. De volledige nieuwe flow is:
 

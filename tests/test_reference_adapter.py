@@ -668,13 +668,11 @@ def test_active_id_app_tab_markup_displays_names_without_reference_ids(tmp_path)
     script = (
         "import app, json; "
         "views = {"
-        "'navigation': app.app_ui.render()['html'], "
-        "'history': app._history_cards().get_html_string(), "
-        "'seasons': app._seasons_overview().get_html_string(), "
-        "'hall_of_fame': app._hall_of_fame_table().get_html_string(), "
-        "'pairings': app._pairings_table().get_html_string(), "
-        "'score_entry': app._score_entry_tables('2026-10-10').get_html_string(), "
-        "'standings': app._standings_table(season='2026-2027').get_html_string()"
+        "'navigation': app.app_ui(None).render()['html'], "
+        "'today': app._today_view('2026-10-10', {'status': 'live', 'live': 'abc'}).get_html_string(), "
+        "'playdays': app._admin_playdays().get_html_string(), "
+        "'seasons': app._admin_seasons().get_html_string(), "
+        "'score_entry': app._score_entry_tables('2026-10-10').get_html_string()"
         "}; print(json.dumps(views, ensure_ascii=False))"
     )
     result = subprocess.run(
@@ -693,16 +691,28 @@ def test_active_id_app_tab_markup_displays_names_without_reference_ids(tmp_path)
     assert result.returncode == 0, result.stderr
     views = json.loads(result.stdout.strip().splitlines()[-1])
 
-    assert all(label in views["navigation"] for label in (
-        "Nieuwe speeldag",
+    # Fase 7B: the beheer-app has five task tabs; the overviews live on the
+    # public site only.
+    navigation = views["navigation"]
+    assert all(label in navigation for label in (
+        "Vandaag",
+        "Speeldag",
         "Scorebladen",
         "Scores invoeren",
+        "Beheer",
+    ))
+    assert all(label not in navigation for label in (
         "Tussenstand",
-        "Speeldagen",
-        "Seizoenen",
         "Hall of Fame",
         "Paringen",
     ))
+    today = views["today"]
+    assert "Vandaag" in today and "zaterdag 10 oktober 2026" in today
+    assert "1 tafel" in today and "Gent" in today
+    assert "0 van 1 tafel volledig ingevuld." in today
+    assert "gegevensversie abc" in today
+    assert "scores 0/1" in views["playdays"]
+    assert "delete_playday" in views["playdays"]
     combined_markup = "\n".join(views.values())
     assert not re.search(r"\b(?:plr|loc)_[a-z0-9]{5}\b", combined_markup, re.I)
     assert all(name in combined_markup for name in ("An", "Bruno", "José", "Fred", "Gent"))

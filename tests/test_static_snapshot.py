@@ -18,7 +18,7 @@ from github_publish import (
     _snapshot_archive_bytes,
     trigger_mirror_workflow,
 )
-from generate_static_snapshot import build_snapshot, generate_snapshot
+from generate_static_snapshot import build_snapshot, generate_snapshot, snapshot_build_id
 from migrate_ids import build_id_proposal, calculate_proposal_hash
 from manillen_core.data_helpers import load_pairing_counts, load_reserve_assignments
 from manillen_core.score_helpers import compute_standings, load_scores
@@ -464,6 +464,8 @@ def test_snapshot_is_deterministic_json_only_and_never_changes_source(tmp_path):
     second_files = read_json_tree(tmp_path / "build-two")
 
     assert first["buildId"] == second["buildId"]
+    # The beheer-app compares this id with the live site without writing.
+    assert snapshot_build_id(data_dir) == first["buildId"]
     assert first_files == second_files
     assert all(path.endswith(".json") for path in first_files)
     assert first["schemaVersion"] == 1
