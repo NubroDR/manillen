@@ -249,6 +249,24 @@ function labelTableRegions() {
   }
 }
 
+// Number of filter fields each route renders (kept in sync with the inline
+// script in index.html). On a first load the filters
+// arrive together with the data; empty placeholders keep their space so the
+// content below does not jump (layout shift).
+const filterFieldCount = { tussenstand: 2, speeldagen: 1, scores: 3, parenhistoriek: 1 };
+
+function reserveFilterSpace(route) {
+  if (elements.controls.childElementCount) return;
+  const placeholders = [];
+  for (let index = 0; index < (filterFieldCount[route] || 0); index += 1) {
+    const field = element("div", undefined, "filter-field filter-placeholder");
+    field.setAttribute("aria-hidden", "true");
+    field.append(element("span", " "), element("span", undefined, "filter-placeholder-control"));
+    placeholders.push(field);
+  }
+  elements.controls.replaceChildren(...placeholders);
+}
+
 function setLoading() {
   const state = element("div", undefined, "loading-state");
   const indicator = element("span", undefined, "loading-indicator");
@@ -1011,6 +1029,7 @@ async function renderRoute() {
   document.title = `Manillen | ${routeLabels[routeKey] || "Tussenstand"}`;
   closeNavigation();
   setLoading();
+  reserveFilterSpace(routeKey);
   try {
     if (!manifest) {
       throw new Error("Het snapshotmanifest is nog niet geladen.");

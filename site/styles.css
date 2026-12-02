@@ -467,8 +467,10 @@ select:focus-visible {
 
 .loading-state {
   display: flex;
-  min-height: 130px;
-  align-items: center;
+  /* Tall enough to keep the footer below the fold until the data arrives. */
+  min-height: 100vh;
+  align-items: flex-start;
+  padding-top: 43px;
   justify-content: center;
   gap: 11px;
   color: var(--muted);
@@ -841,6 +843,13 @@ select:focus-visible {
     text-align: right;
   }
 
+  /* The snapshot label wraps to two lines here; reserve them before it is
+     filled so the heading does not move. */
+  .build-label:empty::before {
+    content: "\00a0\A\00a0";
+    white-space: pre;
+  }
+
   .filter-field {
     width: 100%;
   }
@@ -964,4 +973,14 @@ select:focus-visible {
   clip: rect(0 0 0 0);
   white-space: nowrap;
   border: 0;
+}
+
+/* Empty stand-in for a filter while the first data loads. */
+.filter-placeholder-control {
+  display: block;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  opacity: 0.5;
 }

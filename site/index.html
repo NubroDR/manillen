@@ -22,7 +22,7 @@
         </a>
         <button id="theme-toggle" class="theme-toggle" type="button" aria-pressed="false">
           <span id="theme-icon" aria-hidden="true">🌙</span>
-          <span id="theme-label">Donkere modus</span>
+          <span id="theme-label">Donker</span>
         </button>
         <button
           id="navigation-toggle"
@@ -61,6 +61,29 @@
             <p id="build-label" class="build-label"></p>
           </div>
           <div id="view-controls" class="view-controls" role="group" aria-label="Filters"></div>
+          <script>
+            // Reserve room for the route's filters before the first paint, so the
+            // content does not jump when they arrive. Keep in sync with
+            // filterFieldCount in app.js.
+            (() => {
+              const counts = { tussenstand: 2, speeldagen: 1, scores: 3, parenhistoriek: 1 };
+              const known = ["seizoenen", "hall-of-fame", "speler", ...Object.keys(counts)];
+              const path = window.location.hash.slice(1).split("?")[0].replace(/^\/+/, "");
+              const route = known.includes(path.split("/")[0]) ? path.split("/")[0] : "tussenstand";
+              const controls = document.getElementById("view-controls");
+              for (let index = 0; index < (counts[route] || 0); index += 1) {
+                const field = document.createElement("div");
+                field.className = "filter-field filter-placeholder";
+                field.setAttribute("aria-hidden", "true");
+                const label = document.createElement("span");
+                label.textContent = " ";
+                const control = document.createElement("span");
+                control.className = "filter-placeholder-control";
+                field.append(label, control);
+                controls.append(field);
+              }
+            })();
+          </script>
           <div id="view-content" aria-live="polite" aria-busy="true">
             <div class="loading-state">
               <span class="loading-indicator" aria-hidden="true"></span>
