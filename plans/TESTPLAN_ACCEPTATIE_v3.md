@@ -562,6 +562,25 @@ De handberekende verwachte uitkomsten staan naast de fixtures (`tests/expected/`
 | F6-08 | Opruimscript van de oude service worker | Aanwezig tot de geplande verwijderdatum; daarna bewust verwijderd | H | S |
 | F6-09 | Volledige regressiesuite en alle fase-tests op de eindstaat | Groen | I | M |
 
+## 9b. Fase 7: NAS-app als beheer-backend
+
+| ID | Test | Verwacht | Type | Prio |
+|---|---|---|---|---|
+| F7-01 | Tabstructuur | Alleen Speeldag, Scorebladen, Scores invoeren en Beheer; geen Tussenstand, Speeldagen-overzicht, Seizoenenoverzicht, Hall of Fame of Paringen | E | M |
+| F7-02 | Speeldag verwijderen vanuit Beheer | Zelfde bevestiging en partnercount-decrement als voorheen (F4-04 blijft groen) | I | M |
+| F7-03 | Publiceren vanuit Beheer | Zelfde publicatiepad (alleen JSON-archief, workflow dispatch); status en link naar de publieke site zichtbaar | I | M |
+| F7-04 | Seizoenenbeheer | Nieuw seizoen, afsluiten en heropenen werken zoals voorheen | I | M |
+| F7-05 | Rekenhelpers | Snapshotgenerator en bestaande helpertests ongewijzigd groen; alleen UI-rendering verwijderd | U | M |
+| F7-06 | Scores invoeren op 360/375/390 px | Geen horizontale overflow, numeriek toetsenbord (`inputmode`), invoer ≥ 16 px, tikdoelen ≥ 44 px, opslaanknop altijd bereikbaar | E | M |
+| F7-07 | Validatie per spel | Gelijke score, geen score ≥ 101 en ongeldige getallen worden direct bij het spel gemeld; opslaan geweigerd zoals nu | E | M |
+| F7-08 | Tafelstatus | Per tafel 0/3–3/3 en totaal *x van y tafels volledig* klopt met opgeslagen data | E | M |
+| F7-09 | Verbroken verbinding | Na verbroken sessie of herladen staan ingetypte, niet-opgeslagen scores terug; na opslaan is het concept gewist | E | M |
+| F7-10 | Niet-opgeslagen wijzigingen | Waarschuwing vóór wisselen van tafel of datum | E | S |
+| F7-11 | Opslaan en publiceren | Eén actie bewaart en start de publicatie; een publicatiefout laat opgeslagen scores intact | I | S |
+| F7-12 | Benaming | UI en README spreken van beheer-app en publieke site; `publish-mirror.yml` en `GITHUB_WORKFLOW` blijven werken | S | M |
+| F7-13 | Desktop | Beheer-app op 1280 px gebruikt de breedte (geen uitgerekte gsm-kolom) | E | M |
+| F7-14 | Data | Herstructurering wijzigt geen bestaande data (hash van datastore vóór/na zonder gebruikersactie) | I | M |
+
 ## 10. Dwarsdoorsnijdende tests
 
 ### 10.1 Mobiel en toegankelijkheid (Playwright, elke route × 360, 375, 390 en 768 px)
