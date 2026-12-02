@@ -523,6 +523,10 @@ def update_pairs_in_csv(
         history_filename or csv_filename
     )
     
+    # Resolve the location before anything is written: an unknown location
+    # must not leave raised partner counts without a saved playday.
+    adapter.location_id(location)
+
     # Add pairs from chosen configuration (excluding Reserve players)
     pairs_added = 0
     for group in config:

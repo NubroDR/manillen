@@ -58,7 +58,7 @@ Kortom: als een wijziging "groot" is, dan is een README-update verplicht. Als ee
 .
 ├── app.py                    # Beheer-app (Shiny) voor de NAS.
 ├── data_paths.py             # Datastore-root en fail-closed resolutie via active-version.json.
-├── manillen_core/            # Gedeelde CSV-, seizoen-, score-, profiel- en referentiehelpers.
+├── manillen_core/            # Gedeelde CSV-, seizoen-, score-, profiel-, referentie- en spelers-/locatiebeheerhelpers.
 ├── manillen_functions.py     # Indeling, paringen en scorebladlogica.
 ├── score_functions.py        # Schrijfbare scoreworkflow met gedeelde scoreberekening.
 ├── reserve_assignments.py    # Datumgebonden CRUD voor ingevulde reservenamen.
@@ -180,7 +180,7 @@ python data_versions.py rollback --data-dir "<testdatastore>" `
 
 De backup is een unieke, geverifieerde kopie van de volledige datastore. Activering kopieert een gevalideerde stagingversie naar `versions/` en wijzigt daarna alleen `active-version.json` via een tijdelijke file en atomische replace; vóór die replace blijft de vorige versie actief. Rollback weigert standaard als bestanden sinds activering zijn veranderd en rapporteert de rij-aantallen; `--confirm-data-loss` is vereist om die wijzigingen bewust te laten vallen. Oude versies worden nooit verwijderd.
 
-Een speler hernoemen kan alleen met een actieve, ongewijzigde ID-versie. Het offline commando maakt een nieuwe versie, bewaart de oude naam als alias, maakt eerst een volledige externe backup en activeert daarna atomisch. PlayerID en historische verwijzingen blijven gelijk; reeds gegenereerde Excelbestanden worden niet aangepast. De snapshotgenerator houdt profiel-URLs op basis van de oude naam beschikbaar:
+Spelers hernoem je normaal in **Beheer > Spelers**. Het offline commando `rename_player.py` werkt alleen met een actieve, *ongewijzigde* ID-versie: zodra de beheer-app een speeldag, scores of reserves in de versie bewaard heeft, weigert het (de bestanden wijken dan af van de hashes in `active-version.json`). Het maakt een nieuwe versie, bewaart de oude naam als alias, maakt eerst een volledige externe backup en activeert daarna atomisch. PlayerID en historische verwijzingen blijven gelijk; reeds gegenereerde Excelbestanden worden niet aangepast. De snapshotgenerator houdt profiel-URLs op basis van de oude naam beschikbaar:
 
 ```powershell
 python rename_player.py --data-dir "<testdatastore>" `
@@ -215,7 +215,9 @@ De NAS-app is de **beheer-app** voor de organisator; alle overzichten om te beki
 2. **Speeldag**: datum (standaard vandaag in `Europe/Brussels`), locatie, seizoen, spelers en indeling genereren en bewaren. Na het bewaren verschijnen knoppen naar **Scorebladen** en **Scores invoeren** voor die datum.
 3. **Scorebladen**: reservenamen, genereren en downloaden.
 4. **Scores invoeren**: zie hieronder.
-5. **Beheer**: *Publiceren* (status en knoppen), *Speeldagen* (lijst per seizoen met tafels en scorestatus, knop naar de scores en **Verwijder** met bevestiging) en *Seizoenen* (lijst met status, nieuw seizoen starten, afgesloten seizoen heropenen).
+5. **Beheer**: *Publiceren* (status en knoppen), *Speeldagen* (lijst per seizoen met tafels en scorestatus, knop naar de scores en **Verwijder** met bevestiging), *Spelers* (speler toevoegen; per speler **Wijzig** voor naam en status *In de pool*, *Actief, niet in de pool* of *Inactief*), *Locaties* (toevoegen; naam wijzigen, actief of inactief) en *Seizoenen* (lijst met status, nieuw seizoen starten, afgesloten seizoen heropenen).
+
+**Spelers en locaties (7D).** Werkt alleen met een actieve ID-versie (`manillen_core/registry_admin.py`). Elke wijziging herschrijft `players.csv`, `locations.csv` of de aliasbestanden van de actieve versie atomisch en valideert daarna de hele versie; faalt die controle, dan komt het oude bestand terug. Namen mogen niet gelijk zijn aan een andere naam of alias (hoofdletters, accenten en spaties tellen niet), niet leeg, zonder `|` en niet `Reserve n`. Een nieuwe naam geldt meteen voor alle vroegere speeldagen en scores (die bewaren de ID); de oude naam wordt een alias, zodat getypte namen en oude profiellinks blijven werken. Een inactieve speler zit nooit in de pool. **Speeldag** stelt alle actieve spelers voor en selecteert standaard de pool; de locatielijst toont de actieve locaties, en een getypte nieuwe locatie wordt bij het bewaren automatisch geregistreerd. `update_pairs_in_csv` controleert de locatie vóór er iets geschreven wordt, zodat een fout nooit partnertellingen ophoogt zonder bewaarde speeldag. Na een wijziging toont **Vandaag** dat de publieke site verouderd is; publiceer om de namen ook daar bij te werken.
 
 De beheer-app oogt als de publieke site: dezelfde kleuren en lettertypes (geen externe webfonts meer), dezelfde kop met logo, themaknop (licht/donker, onthouden onder `manillen-theme`; Bootstrap volgt via `data-bs-theme`) en navigatie, op gsm en tablet (≤ 900 px) als hamburgermenu (`www/admin_shell.js`). Het menu bevat ook de link naar de publieke site. De pagina wordt per bezoek opgebouwd, zodat een herladen altijd de actuele speeldagen en seizoenen toont; na bewaren of verwijderen worden de datumkeuzes meteen bijgewerkt.
 
