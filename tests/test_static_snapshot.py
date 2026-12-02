@@ -506,13 +506,14 @@ def test_snapshot_is_deterministic_json_only_and_never_changes_source(tmp_path):
             }
             assert all(set(row) == standings_keys for row in day["standings"])
             for table in day["tables"]:
+                # F2-06: place, wins, losses, games and complete; no saldo.
                 assert set(table) == {
                     "table", "players", "location", "standings",
+                    "complete", "duplicateGames", "validPlayerCount",
                 }
-                assert all(
-                    set(row) == {"player", "wins", "losses"}
-                    for row in table["standings"]
-                )
+                for row in table["standings"]:
+                    assert {"player", "wins", "losses", "games"} <= set(row)
+                    assert set(row) <= {"player", "wins", "losses", "games", "place"}
         assert all(
             set(row) == {"date", "location", "playersPresent"}
             for row in payload["legacyPlaydays"]

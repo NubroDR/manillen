@@ -20,6 +20,7 @@ from manillen_core.score_helpers import (
     compute_standings,
     is_valid_game_score,
     load_scores,
+    table_ranking,
 )
 from manillen_core.profile_helpers import (
     cumulative_season_standings,
@@ -184,34 +185,6 @@ def _standings_rows(rows):
     ]
 
 
-def _table_standings_rows(rows, players):
-    results = {
-        row["player"].removesuffix("*"): {
-            "wins": row["wins"],
-            "losses": row["games_played"] - row["wins"],
-        }
-        for row in rows
-    }
-    standings = [
-        {
-            "player": player,
-            **results.get(
-                player.removesuffix("*"),
-                {"wins": 0, "losses": 0},
-            ),
-        }
-        for player in players
-    ]
-    return sorted(
-        standings,
-        key=lambda row: (
-            -row["wins"],
-            -(row["wins"] + row["losses"]),
-            row["player"].removesuffix("*").casefold(),
-        ),
-    )
-
-
 def _resolved_team_players(value, assignments):
     names = [name.strip() for name in value.split("|") if name.strip()]
     return " | ".join(
@@ -255,19 +228,19 @@ def _season_snapshot(
                 else player
                 for player in record["Players"]
             ]
-            table_standings = compute_standings(
-                str(scores_path),
-                play_date=play_date,
-                season=season,
-                history_filename=str(history_path),
-                reserve_assignments_filename=str(assignments_path),
-                table_number=record["Table"],
+            ranking = table_ranking(
+                players,
+                [
+                    row for row in all_scores
+                    if row["Date"] == play_date and row["Table"] == record["Table"]
+                ],
+                assignments,
             )
             tables.append({
                 "table": record["Table"],
                 "players": players,
                 "location": record["Location"],
-                "standings": _table_standings_rows(table_standings, players),
+                **ranking,
             })
         location = next(
             (record["Location"] for record in table_records if record["Location"]),

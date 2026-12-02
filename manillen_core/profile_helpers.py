@@ -7,7 +7,11 @@ only counts never produce per-player statistics.
 from collections import defaultdict
 
 from .reference_helpers import reserve_reference_token
-from .score_helpers import is_valid_game_score, standings_from_rows
+from .score_helpers import (
+    duplicate_game_keys,
+    is_valid_game_score,
+    standings_from_rows,
+)
 
 RECENT_FORM_PLAYDAYS = 5
 GAMES_PER_TABLE = 3
@@ -34,13 +38,16 @@ def _display_player(name, date_assignments):
 def player_games(name, scores):
     """Return the valid games of ``name`` as dicts, oldest first.
 
-    A game counts only when both teams have two players and the score is not
-    a tie. The player is matched on their own seat, so games played as an
+    A game counts only when both teams have two players, the score is not
+    a tie and the game row is not duplicated. The player is matched on their own seat, so games played as an
     assigned reserve stay with the reserve slot (reserve appearances are out
     of scope for the first release).
     """
     games = []
+    duplicates = duplicate_game_keys(scores)
     for row in scores:
+        if (row["Date"], row["Table"], row["Game"]) in duplicates:
+            continue
         if not is_valid_game_score(row["Team1Score"], row["Team2Score"]):
             continue
         team1 = split_team(row["Team1Players"])

@@ -489,12 +489,20 @@ function playdaysView(data, route, params) {
     card.append(title);
     for (const tableData of day.tables) {
       const tableCard = element("section", undefined, "table-card");
-      tableCard.append(element("h3", `Tafel ${tableData.table}`));
+      const tableTitle = element("h3", `Tafel ${tableData.table}`);
+      tableCard.append(tableTitle);
       const names = element("ul", undefined, "player-list");
       const hasResults = tableData.standings.some(
         ({ wins, losses }) => wins + losses > 0,
       );
-      if (!showResults || !hasResults) {
+      if (tableData.validPlayerCount === false) {
+        tableCard.append(element(
+          "p",
+          `Deze tafel heeft ${tableData.players.length} spelers in plaats van 4; er is geen rangschikking.`,
+          "table-warning",
+        ));
+      }
+      if (!showResults || !hasResults || tableData.validPlayerCount === false) {
         names.setAttribute("aria-label", "Spelers aan tafel");
         for (const player of tableData.players) {
           const row = element("li", undefined, "player-result-row");
@@ -503,20 +511,28 @@ function playdaysView(data, route, params) {
           names.append(row);
         }
         tableCard.append(names);
-        tableCard.append(emptyState(
-          showResults
-            ? "Nog geen scores voor deze tafel."
-            : day.date === amsterdamDate()
-              ? "W-L-resultaten verschijnen na afloop van vandaag."
-              : "W-L-resultaten verschijnen na afloop van de speeldag.",
-        ));
+        if (tableData.validPlayerCount !== false) {
+          tableCard.append(emptyState(
+            showResults
+              ? "Nog geen scores voor deze tafel."
+              : day.date === amsterdamDate()
+                ? "W-L-resultaten verschijnen na afloop van vandaag."
+                : "W-L-resultaten verschijnen na afloop van de speeldag.",
+          ));
+        }
         card.append(tableCard);
         continue;
       }
+      if (tableData.complete === false) {
+        tableTitle.append(element("span", "Onvolledig", "table-status"));
+      }
       names.setAttribute("aria-label", "W-L-resultaten per speler");
       for (const standing of tableData.standings) {
-        const { player, wins, losses } = standing;
+        const { player, wins, losses, place } = standing;
         const row = element("li", undefined, "player-result-row");
+        const placeLabel = element("span", place ? `${place}.` : "", "player-result-place");
+        if (place) placeLabel.setAttribute("aria-label", `Plaats ${place}`);
+        row.append(placeLabel);
         row.append(playerLabel(player, "player-result-name"));
         const result = element("strong", `${wins}-${losses}`, "player-result-record");
         result.setAttribute("aria-label", `${wins} gewonnen, ${losses} verloren`);
@@ -525,6 +541,22 @@ function playdaysView(data, route, params) {
         names.append(row);
       }
       tableCard.append(names);
+      const duplicates = Array.isArray(tableData.duplicateGames) ? tableData.duplicateGames : [];
+      if (duplicates.length) {
+        tableCard.append(element(
+          "p",
+          duplicates.length === 1
+            ? `Spel ${duplicates[0]} staat meer dan eens in de scores en telt niet mee.`
+            : `Spellen ${duplicates.join(", ")} staan meer dan eens in de scores en tellen niet mee.`,
+          "table-warning",
+        ));
+      } else if (tableData.complete === false) {
+        tableCard.append(element(
+          "p",
+          "Niet alle drie de spellen hebben een geldige score; alleen geldige spellen tellen mee.",
+          "subtle-note",
+        ));
+      }
       card.append(tableCard);
     }
     fragment.append(card);

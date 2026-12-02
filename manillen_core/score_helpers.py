@@ -1,7 +1,7 @@
 """Pure score loading and standings logic shared with the NAS app."""
 
 import csv
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date
 from pathlib import Path
 
@@ -20,8 +20,25 @@ except ImportError:
 DEFAULT_SCORES_FILE = Path(__file__).resolve().parent / "data" / "scores_history.csv"
 
 
+GAMES_PER_TABLE = 3
+PLAYERS_PER_TABLE = 4
+
+
 def is_valid_game_score(team1_score, team2_score):
     return team1_score != team2_score
+
+
+def _game_key(row):
+    return (row["Date"], row["Table"], row["Game"])
+
+
+def duplicate_game_keys(scores):
+    """(Date, Table, Game) keys that occur more than once in the score rows.
+
+    A duplicated game row is never counted; the source file is not changed.
+    """
+    counts = Counter(_game_key(row) for row in scores)
+    return {key for key, count in counts.items() if count > 1}
 
 
 def _score_date(play_date):
@@ -102,6 +119,8 @@ def compute_standings(
 def standings_from_rows(scores, assignments=None):
     """Rank already-loaded score rows; assignments maps date -> slot -> name."""
     assignments = assignments or {}
+    duplicates = duplicate_game_keys(scores)
+    scores = [row for row in scores if _game_key(row) not in duplicates]
     standings = defaultdict(lambda: {"games_played": 0, "wins": 0, "points_for": 0, "points_against": 0})
     for row in scores:
         if not is_valid_game_score(row["Team1Score"], row["Team2Score"]):
@@ -144,3 +163,64 @@ def standings_from_rows(scores, assignments=None):
         -row["games_played"],
         row["player"].casefold(),
     ))
+
+
+def _is_counted_game(row):
+    return (
+        is_valid_game_score(row["Team1Score"], row["Team2Score"])
+        and len([name for name in row["Team1Players"].split("|") if name.strip()]) == 2
+        and len([name for name in row["Team2Players"].split("|") if name.strip()]) == 2
+    )
+
+
+def table_ranking(players, scores, assignments=None):
+    """W-L ranking of one playday table (Speeldagen).
+
+    ``players`` are the displayed seat names (assigned reserves as ``Name*``);
+    ``scores`` are the score rows of this date and table. The place is decided
+    by (wins, games) only: equal values share a place (standard competition
+    ranking, e.g. 1, 2, 2, 2) and the name only orders rows within a place.
+    No place is given when the table does not have four players or has no
+    counted games. The table is complete with four players, three counted
+    games and no duplicated game rows.
+    """
+    duplicates = duplicate_game_keys(scores)
+    results = {
+        row["player"].removesuffix("*"): row
+        for row in standings_from_rows(scores, assignments)
+    }
+    rows = []
+    for player in players:
+        result = results.get(player.removesuffix("*"))
+        wins = result["wins"] if result else 0
+        games = result["games_played"] if result else 0
+        rows.append({"player": player, "wins": wins, "losses": games - wins, "games": games})
+    rows.sort(key=lambda row: (
+        -row["wins"],
+        -row["games"],
+        row["player"].removesuffix("*").casefold(),
+    ))
+    valid_player_count = len(players) == PLAYERS_PER_TABLE
+    if valid_player_count and any(row["games"] for row in rows):
+        previous = None
+        for index, row in enumerate(rows):
+            key = (row["wins"], row["games"])
+            if key != previous:
+                place = index + 1
+                previous = key
+            row["place"] = place
+    counted_games = {
+        row["Game"]
+        for row in scores
+        if _game_key(row) not in duplicates and _is_counted_game(row)
+    }
+    return {
+        "standings": rows,
+        "complete": (
+            valid_player_count
+            and not duplicates
+            and counted_games == set(range(1, GAMES_PER_TABLE + 1))
+        ),
+        "duplicateGames": sorted({key[2] for key in duplicates}),
+        "validPlayerCount": valid_player_count,
+    }

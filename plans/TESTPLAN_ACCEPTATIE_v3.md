@@ -4,6 +4,12 @@
 
 **Basisregel voor alle tests:** gebruik uitsluitend tijdelijke testdata (`MANILLEN_DATA_DIR`); de echte `data/` blijft ongewijzigd.
 
+### Voortgang Fase 2 tafelrangschikking (2026-12-02)
+
+- **Geautomatiseerd geslaagd (`tests/test_table_ranking.py`):** F2-02 t/m F2-09, F2-11 t/m F2-13 en F2-10 op functieniveau. De snapshot-schematest dekt F2-06.
+- **F2-10 gedeeltelijk:** de gedeelde historielader slaat tafelrijen met ≠ 4 spelers over, waardoor zo'n tafel niet in de snapshot komt; de UI-markering bestaat maar wordt met huidige data niet bereikt.
+- **Browser (Playwright, request-interceptie):** F2-24 geslaagd in UTC, America/New_York, Asia/Tokyo en Europe/Amsterdam; F2-40/F2-42 en MOB-01 voor Speeldagen op 360/375/390/768/1280 px met publieke data en randgevallenfixture.
+
 ### Voortgang Fase 5 profielstatistieken (2026-12-02)
 
 - **Geautomatiseerd geslaagd:** F5-10 (incl. totaal speeldagen), F5-11 (UI toont "niet beschikbaar"; JSON houdt `winRate` 0.0 zonder nulls), F5-12, F5-13 (plaats alleen met eigen uitslagen), F5-20, F5-22, F5-23, F5-24 en F5-25 (statische controle). Handberekende fixtures in `tests/test_profile_helpers.py`; snapshottest controleert plaats, rankingverloop, recente vorm, partners en de lege status.
