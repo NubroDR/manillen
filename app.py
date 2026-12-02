@@ -71,6 +71,14 @@ if ACTIVE_DATA_DIR == DATA_DIR:
     ensure_season_data(DATA_DIR)
 APP_CSS = (BASE_DIR / "www" / "manillen.css").read_text(encoding="utf-8")
 SCORE_ENTRY_JS = (BASE_DIR / "www" / "score_entry.js").read_text(encoding="utf-8")
+ADMIN_SHELL_JS = (BASE_DIR / "www" / "admin_shell.js").read_text(encoding="utf-8")
+# Runs in <head> before the first paint, like the public site, so a stored dark
+# theme does not flash light first. Bootstrap follows via data-bs-theme.
+THEME_BOOT_JS = (
+    "try{if(localStorage.getItem('manillen-theme')==='dark'){"
+    "document.documentElement.dataset.theme='dark';"
+    "document.documentElement.setAttribute('data-bs-theme','dark');}}catch(e){}"
+)
 PUBLIC_SITE_URL = public_site_url()
 
 # Tab values: stable ids for navigation, independent of the visible labels.
@@ -666,24 +674,54 @@ def app_ui(request):
     focus, _ = focus_playday(dates, _today().isoformat())
     return ui.page_fluid(
         ui.tags.head(
-            ui.tags.meta(name="viewport", content="width=device-width, initial-scale=1"),
+            ui.tags.meta(name="viewport", content="width=device-width, initial-scale=1, viewport-fit=cover"),
+            ui.tags.meta(name="theme-color", content="#f4f1ea"),
             ui.tags.title("Manillen | Beheer"),
             ui.tags.link(rel="icon", href="favicon.ico", type="image/x-icon"),
+            ui.tags.script(THEME_BOOT_JS),
             ui.tags.style(APP_CSS)
         ),
         ui.tags.header(
-            ui.div(
-                ui.span("M", class_="brand-mark", aria_hidden="true"),
-                ui.span("MANILLEN · BEHEER"),
-                class_="admin-brand",
-            ),
             ui.tags.a(
-                "Publieke site ↗",
-                href=PUBLIC_SITE_URL,
-                target="_blank",
-                rel="noopener",
-                class_="public-site-link",
-            ) if PUBLIC_SITE_URL else None,
+                ui.span("M", class_="brand-mark", aria_hidden="true"),
+                ui.span("MANILLEN"),
+                ui.span("BEHEER", class_="brand-tag"),
+                ui.span(", startscherm", class_="visually-hidden"),
+                href="#",
+                class_="brand",
+            ),
+            ui.tags.button(
+                ui.span("🌙", class_="theme-icon", aria_hidden="true"),
+                ui.span("Donker", class_="theme-label"),
+                id="theme-toggle",
+                type="button",
+                class_="theme-toggle",
+                aria_pressed="false",
+                aria_label="Schakel naar donker thema",
+            ),
+            ui.tags.button(
+                ui.span(aria_hidden="true"),
+                ui.span(aria_hidden="true"),
+                ui.span(aria_hidden="true"),
+                id="navigation-toggle",
+                type="button",
+                class_="menu-toggle",
+                aria_expanded="false",
+                aria_controls="admin-navigation",
+                aria_label="Open navigatie",
+            ),
+            ui.tags.nav(
+                ui.tags.a(
+                    "Publieke site ↗",
+                    href=PUBLIC_SITE_URL,
+                    target="_blank",
+                    rel="noopener",
+                    class_="nav-external",
+                ) if PUBLIC_SITE_URL else None,
+                id="admin-navigation",
+                class_="primary-navigation",
+                aria_label="Hoofdnavigatie",
+            ),
             class_="admin-header",
         ),
         ui.navset_tab(
@@ -826,7 +864,9 @@ def app_ui(request):
             id="tabs",
             selected=TAB_TODAY,
         ),
+        ui.tags.script(ADMIN_SHELL_JS),
         class_="app-shell",
+        lang="nl",
     )
 
 

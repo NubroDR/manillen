@@ -221,7 +221,7 @@ De NAS-app is de **beheer-app** voor de organisator; alle overzichten om te beki
 4. **Scores invoeren**: zie hieronder.
 5. **Beheer**: *Publiceren* (status en knoppen), *Speeldagen* (lijst per seizoen met tafels en scorestatus, knop naar de scores en **Verwijder** met bevestiging) en *Seizoenen* (lijst met status, nieuw seizoen starten, afgesloten seizoen heropenen).
 
-De kop linkt naar de publieke site. De pagina wordt per bezoek opgebouwd, zodat een herladen altijd de actuele speeldagen en seizoenen toont; na bewaren of verwijderen worden de datumkeuzes meteen bijgewerkt.
+De beheer-app oogt als de publieke site: dezelfde kleuren en lettertypes (geen externe webfonts meer), dezelfde kop met logo, themaknop (licht/donker, onthouden onder `manillen-theme`; Bootstrap volgt via `data-bs-theme`) en navigatie, op gsm en tablet (≤ 900 px) als hamburgermenu (`www/admin_shell.js`). Het menu bevat ook de link naar de publieke site. De pagina wordt per bezoek opgebouwd, zodat een herladen altijd de actuele speeldagen en seizoenen toont; na bewaren of verwijderen worden de datumkeuzes meteen bijgewerkt.
 
 **Publicatiestatus.** De beheer-app berekent de `buildId` die een publicatie van de huidige data zou krijgen (`snapshot_build_id` in `generate_static_snapshot.py`, een inhoudshash, zonder iets te schrijven) en vergelijkt die met `data/manifest.json` van de live site (`manillen_core/admin_helpers.py`). Gelijk betekent dat de publieke site de huidige gegevens toont. Dat gebeurt in de achtergrond (Shiny `ExtendedTask`) bij het openen, na opslaan of verwijderen, na publiceren en via **Opnieuw controleren**. Is de site niet bereikbaar, dan meldt de app dat de controle niet lukte; publiceren blijft gewoon mogelijk.
 

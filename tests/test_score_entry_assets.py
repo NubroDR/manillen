@@ -25,3 +25,16 @@ def test_app_offers_save_and_publish_without_erasing_reserve_names():
     assert "rendered_reserve_assignments(play_date) if play_date else None" in app_source
     assert "SCORE_ENTRY_JS" in app_source
     assert "score_validation" not in app_source
+
+
+def test_beheer_app_shares_the_public_site_look():
+    css = (ROOT / "www" / "manillen.css").read_text(encoding="utf-8")
+    shell = (ROOT / "www" / "admin_shell.js").read_text(encoding="utf-8")
+    app_source = (ROOT / "app.py").read_text(encoding="utf-8")
+    # Same tokens and dark theme as site/styles.css; no external font request.
+    assert "--accent: #0f6e67;" in css and ':root[data-theme="dark"]' in css
+    assert "fonts.googleapis.com" not in css
+    # Same theme storage key as the public site; Bootstrap follows the theme.
+    assert '"manillen-theme"' in shell and "data-bs-theme" in shell
+    assert "ADMIN_SHELL_JS" in app_source and "THEME_BOOT_JS" in app_source
+    assert "navigation-toggle" in app_source
