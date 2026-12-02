@@ -576,10 +576,13 @@ De handberekende verwachte uitkomsten staan naast de fixtures (`tests/expected/`
 | F7-08 | Tafelstatus | Per tafel 0/3–3/3 en totaal *x van y tafels volledig* klopt met opgeslagen data | E | M |
 | F7-09 | Verbroken verbinding | Na verbroken sessie of herladen staan ingetypte, niet-opgeslagen scores terug; na opslaan is het concept gewist | E | M |
 | F7-10 | Niet-opgeslagen wijzigingen | Waarschuwing vóór wisselen van tafel of datum | E | S |
-| F7-11 | Opslaan en publiceren | Eén actie bewaart en start de publicatie; een publicatiefout laat opgeslagen scores intact | I | S |
+| F7-11 | Opslaan en publiceren | Eén actie bewaart en start de publicatie; een publicatiefout laat opgeslagen scores intact | I | M |
 | F7-12 | Benaming | UI en README spreken van beheer-app en publieke site; `publish-mirror.yml` en `GITHUB_WORKFLOW` blijven werken | S | M |
 | F7-13 | Desktop | Beheer-app op 1280 px gebruikt de breedte (geen uitgerekte gsm-kolom) | E | M |
 | F7-14 | Data | Herstructurering wijzigt geen bestaande data (hash van datastore vóór/na zonder gebruikersactie) | I | M |
+| F7-15 | Startscherm Vandaag | Toont voor de speeldag van vandaag (of de eerstvolgende) de stappen indeling, scorebladen, scores x/y tafels en gepubliceerd, overeenkomstig de data; zonder speeldag een knop naar Speeldag | E | S |
+| F7-16 | Spelersbeheer | Speler toevoegen, poollidmaatschap aan/uit en naam wijzigen (via `rename_player.py`: backup, alias, nieuwe versie) werken vanuit de UI; ID's en historiek blijven behouden | I | S |
+| F7-17 | Locatiebeheer | Locatie toevoegen en hernoemen met alias; bestaande speeldagen behouden hun locatie | I | S |
 
 ## 10. Dwarsdoorsnijdende tests
 
