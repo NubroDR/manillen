@@ -4,6 +4,14 @@
 
 **Basisregel voor alle tests:** gebruik uitsluitend tijdelijke testdata (`MANILLEN_DATA_DIR`); de echte `data/` blijft ongewijzigd.
 
+### Productiecutover F1-46 en eerste NAS-publicatie F6-01 (2026-12-02)
+
+- **Voorbereiding:** branch fast-forward in `main` op vraag van de gebruiker. Daarbij twee deploymentfouten opgelost vóór de NAS-redeploy: de Dockerfile kopieerde `versioned_data.py` niet (de app zou bij opstarten falen; nieuwe test volgt de imports) en `docker-compose.yml` miste `pull_policy: build` (Portainer kon het oude image hergebruiken).
+- **NAS:** gebruiker maakte een backup, deed **Redeploy** in Portainer en bevestigde de nieuwe score-invoer; 7A op gsm via VPN goedgekeurd (F7-06..F7-09 handmatig).
+- **Publicatie:** **Opslaan en publiceren** op gsm via VPN: snapshot-upload commit `01d9a5c`, Publish-run `46872805548` (docs-commit `71fb4af`) en Pages-run `46872852790` geslaagd (F6-01).
+- **Live controle `https://nubrodr.github.io/manillen/`:** snapshot `131dd2bc8edd97ab`; Tussenstand, Speeldagen (plaatsen, `*` voor reserves) en profiel laden; 6 routes op 360/375/390/768/1280 px in licht en donker: geen overflow, geen JavaScript- of consolefouten; axe op 390 en 1280 px: 0 bevindingen; geen service worker geregistreerd; `docs/` bevat alleen html/css/js/svg en 41 JSON-bestanden (F6-03 op productie, F1-15). Lighthouse (AdGuard geblokkeerd): mobiel en desktop performance 100, accessibility 100, best practices 100, LCP 1,5 s / 0,6 s, CLS ≤ 0,005, 25 KB.
+- **Open:** F1-46-deel "toestel dat de oude site eerder bezocht" is niet door mij te reproduceren; de gebruiker controleert dit op een eigen toestel (eenmaal openen, zo nodig herladen).
+
 ### Fase 7A scores invoeren op gsm (2026-12-02)
 
 - **Gebouwd:** score-invoer met kaart per tafel, teamnamen als label bij een groot cijferveld (`inputmode="numeric"`, 20 px, 96×48 px), Enter naar het volgende veld, status *Opgeslagen x/3* per tafel, tafelknoppen (44 px) met voortgang *x van y tafels volledig opgeslagen*, controles per spel tijdens het typen (`www/score_entry.js`), concepten per speeldag in `localStorage`, markering en teller van niet-opgeslagen tafels, en een vaste actiebalk met **Opslaan** en **Opslaan en publiceren**. De aparte serverlijst met waarschuwingen onderaan is vervangen door de meldingen per spel; de opslagregels op de server zijn ongewijzigd.
