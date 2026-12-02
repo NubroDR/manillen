@@ -1122,7 +1122,7 @@ async function start() {
       }
       playerRoutes = routes;
     }
-    elements.build.textContent = `Snapshot ${manifest.buildId}`;
+    elements.build.textContent = ` · gegevensversie ${manifest.buildId}`;
     if (!window.location.hash) {
       window.history.replaceState(
         null,

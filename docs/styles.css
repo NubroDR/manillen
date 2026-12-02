@@ -115,10 +115,6 @@ select:focus-visible {
   letter-spacing: 0;
 }
 
-.brand-slash {
-  color: var(--accent);
-}
-
 .theme-toggle {
   display: inline-flex;
   min-height: 44px;
@@ -254,7 +250,6 @@ select:focus-visible {
   overflow-wrap: anywhere;
 }
 
-.build-label,
 .site-footer {
   color: var(--muted);
   font-size: 0.78rem;
@@ -751,6 +746,7 @@ select:focus-visible {
 
 .site-footer {
   padding: 24px 4px;
+  overflow-wrap: anywhere;
 }
 
 @media (min-width: 901px) {
@@ -836,18 +832,6 @@ select:focus-visible {
 
   .view-heading h2.is-player-name {
     font-size: 2.1rem;
-  }
-
-  .build-label {
-    max-width: 110px;
-    text-align: right;
-  }
-
-  /* The snapshot label wraps to two lines here; reserve them before it is
-     filled so the heading does not move. */
-  .build-label:empty::before {
-    content: "\00a0\A\00a0";
-    white-space: pre;
   }
 
   .filter-field {
