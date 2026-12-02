@@ -3,6 +3,9 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+    # Rebuild the image from the Git checkout on every Portainer redeploy;
+    # without this an existing image may be reused with old code.
+    pull_policy: build
     container_name: manillen
     restart: unless-stopped
     ports:
