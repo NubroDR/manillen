@@ -6,12 +6,14 @@
 
 ### Lighthouse-meting en layout shift (2026-12-02)
 
+- **Beslissing gebruiker:** budget F0-11 akkoord; MOB-15 (rotatie) en MOB-16 (zoom 200%) zijn nice-to-have en worden overgeslagen.
+
 - **Meetopzet:** Lighthouse 12 via Node.js (door gebruiker geïnstalleerd), headless Chromium van Playwright, mobiel (gesimuleerd Slow 4G, koud) en desktop-preset. Op deze pc injecteert AdGuard ~2,4 MB scripts in elke pagina (`local.adguard.org`); die verzoeken zijn met `--blocked-url-patterns` geblokkeerd, anders meet je AdGuard (FCP ~15 s) in plaats van de site.
 - **Gevonden:** layout shift tijdens eerste laadbeurt (CLS 0,3–0,9): filters verschenen pas met de data, de voettekst stond onder de korte laadmelding in beeld en werd weggeduwd, en op mobiel verschoof de kop door het themalabel ("Donkere modus" → "Donker") en het later gevulde snapshotlabel.
 - **Aanpassing:** inline script in `site/index.html` maakt vóór de eerste weergave lege filterplaatshouders per route (aantallen gelijk aan `filterFieldCount` in `app.js`, gecontroleerd door de snapshottest); laadstatus is schermhoog; themalabel start als "Donker"; leeg snapshotlabel reserveert op mobiel twee regels.
 - **Resultaat preview (Pages-run `46862263370`), 7 routes:** performance 99–100 mobiel en 100 desktop; accessibility 100; best practices 100; FCP/LCP 1,5–1,7 s mobiel en 0,4–0,6 s desktop; TBT 0 ms; CLS ≤ 0,01; transfer 23–30 KB. SEO 60 komt uitsluitend door de bewuste `noindex`.
 - **F0-08 baseline (huidige productie, Shinylive, alleen gelezen):** ~13,6 MB transfer; Lighthouse kon de laadbeurt niet binnen 90 s afronden (geen performancescore); accessibility 85; CLS 0,27 mobiel / 0,79 desktop.
-- **Status:** F0-08, F1-30 en F1-33 geslaagd (transfer ~500× kleiner, inhoud binnen 2 s). F1-31 (warme cache) niet apart gemeten: Lighthouse start telkens met een leeg profiel. **F0-11 voorstel prestatiebudget (wacht op bevestiging gebruiker):** transfer ≤ 100 KB per eerste bezoek, LCP mobiel ≤ 2,5 s, CLS ≤ 0,1, performance ≥ 90, accessibility ≥ 95.
+- **Status:** F0-08, F1-30 en F1-33 geslaagd (transfer ~500× kleiner, inhoud binnen 2 s). F1-31 (warme cache) niet apart gemeten: Lighthouse start telkens met een leeg profiel. **F0-11 prestatiebudget bevestigd door de gebruiker (2026-12-02):** transfer ≤ 100 KB per eerste bezoek, LCP mobiel ≤ 2,5 s, CLS ≤ 0,1, performance ≥ 90, accessibility ≥ 95.
 - Lokaal na de aanpassing: axe 0 bevindingen, MOB-02..MOB-12-audit schoon, CLS ≤ 0,005 gemeten via PerformanceObserver op 412 en 1350 px; suite `125 passed, 1 skipped`.
 
 ### Oude seizoenen in filters en axe-controle MOB-09 (2026-12-02)
