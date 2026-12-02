@@ -288,7 +288,9 @@ python -m http.server --directory "<previewmap>" 8000
 
 `publish_mirror.py --snapshot-archive static_snapshot.zip --output "<nieuwe lege uitvoermap>"` assembleert hetzelfde JSON-only snapshotarchief als de workflow. Gebruik voor een NAS-datastore geen handmatige publicatie naar Pages als vervanging voor de acceptatie- en cutoverstappen in de plannen.
 
-GitHub Pages wordt gedeployed door `.github/workflows/deploy-pages.yml`. Na een push naar `main` is de publieke projectsite beschikbaar op `https://nubrodr.github.io/manillen/`.
+GitHub Pages wordt gedeployed door `.github/workflows/deploy-pages.yml`. Na een push naar `main` die `docs/` wijzigt, of na een geslaagde `publish-mirror.yml`-run, is de publieke projectsite beschikbaar op `https://nubrodr.github.io/manillen/`. De workflow heeft een aparte `build`-job (artifact uploaden) en `deploy`-job: in één job vond `deploy-pages` de net geüploade artifact soms niet ("No artifacts named github-pages were found"). De Pages-bron is **GitHub Actions**; de ingebouwde GitHub-workflow `pages-build-deployment` (bron "Deploy from a branch") draait sinds september 2026 niet meer en is niet nodig.
+
+Let op: `publish-mirror.yml` vervangt `docs/` door de statische site en is daarmee feitelijk de productiecutover. Zonder een door de NAS geüpload `static_snapshot.zip` op de doelbranch faalt de stap "Assemble static mirror" bewust; start deze workflow dus niet handmatig vóór de goedgekeurde cutover.
 
 Lokaal testen kan met:
 
