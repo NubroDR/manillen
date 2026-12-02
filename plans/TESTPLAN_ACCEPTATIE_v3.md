@@ -9,6 +9,7 @@
 - **Gebruikersfeedback:** op een profiel was niet duidelijk welke speler het betrof; de naam stond klein onder de titel "Speler".
 - **Aanpassing:** de spelersnaam is nu de paginatitel (kicker SPELERSPROFIEL), groter en vetter dan gewone titels (33,6 px op 360 px, 46,4 px op 1280 px); de kleine herhaling verdween. Het browsertabblad toont `<naam> | Manillen`; andere routes zetten `Manillen | <route>`. Onbekende speler houdt de titel "Speler".
 - **Browser:** 360/375/390/768/1280 px, ook met een synthetische naam van 26 tekens (alleen in de browser onderschept): nette regelafbreking, geen overflow of JavaScriptfouten.
+- **Preview:** commit `6877bc7`, Pages-run `46857220703` geslaagd; live op 360 en 1280 px gecontroleerd.
 
 ### GUI-review profiellinks (2026-12-02)
 
