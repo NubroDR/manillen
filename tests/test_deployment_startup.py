@@ -84,3 +84,47 @@ def test_docker_entrypoint_seeds_only_missing_files_in_configured_data_dir(
         '{"active_version":"v_active"}\n'
     )
     assert (data_dir / "Scorebladen").is_dir()
+
+
+def test_dockerfile_copies_every_local_module_the_app_imports():
+    """The NAS image must contain each top-level module app.py pulls in.
+
+    A missing COPY (e.g. ``versioned_data.py``) only shows up as a crash at
+    container start, so follow the local imports and compare with the
+    Dockerfile.
+    """
+    import ast
+    import re
+
+    root = Path(__file__).resolve().parents[1]
+    dockerfile = (root / "Dockerfile").read_text(encoding="utf-8")
+    copied_files = set()
+    for line in dockerfile.splitlines():
+        if line.startswith("COPY "):
+            copied_files.update(re.findall(r"([\w./-]+\.py)\b", line))
+    copied_dirs = set(re.findall(r"^COPY (\w+)/ ", dockerfile, re.MULTILINE))
+
+    local_modules = {path.stem for path in root.glob("*.py")}
+    pending, seen, missing = ["app"], set(), set()
+    while pending:
+        module = pending.pop()
+        if module in seen:
+            continue
+        seen.add(module)
+        source = (root / f"{module}.py").read_text(encoding="utf-8")
+        for node in ast.walk(ast.parse(source)):
+            if isinstance(node, ast.Import):
+                names = [alias.name.split(".")[0] for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+                names = [node.module.split(".")[0]]
+            else:
+                continue
+            for name in names:
+                if name in local_modules:
+                    if f"{name}.py" not in copied_files:
+                        missing.add(name)
+                    pending.append(name)
+                elif (root / name).is_dir() and (root / name / "__init__.py").exists():
+                    if name not in copied_dirs and name != "mirror_app":
+                        missing.add(name)
+    assert not missing, f"Dockerfile does not copy: {sorted(missing)}"
