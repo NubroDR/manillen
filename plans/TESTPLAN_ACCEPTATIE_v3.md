@@ -10,6 +10,7 @@
 - **Oorzaak en aanpassing:** de profielroute maakte `#view-controls` niet leeg. Nu wel: een profiel toont zelf alle seizoenen met data onder elkaar, dus filters zijn daar overbodig en het blijft toekomstbestendig bij nieuwe seizoenen. Statische test in `tests/test_static_snapshot.py`.
 - **Browser (lokaal):** vanuit Tussenstand, Scores, Parenhistoriek en Speeldagen naar een profiel en terug op 360/375/390/768/1280 px: 0 filters op het profiel, filters terug na Terug, geen overflow of JavaScriptfouten.
 - **H-01..H-07 (echte telefoon):** door de gebruiker goedgekeurd.
+- **Preview:** Pages-run `46858984171` geslaagd; live op 390 en 1280 px: profiel geopend vanuit Tussenstand toont geen filters meer.
 
 ### Toegankelijkheids- en mobiele audit MOB-02..MOB-12 (2026-12-02)
 
