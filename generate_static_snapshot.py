@@ -491,9 +491,11 @@ def build_snapshot(data_dir):
         "pairings.json": partner_rows,
         "hall-of-fame.json": hall_of_fame,
     }
-    profiles_by_id = {}
-    profile_routes = {}
-    profile_slugs = {}
+    # Profile URLs use the player's name (``#/speler/bruno``). Only when two
+    # different players share a name slug do both get a stable suffix from
+    # their PlayerID (``jan-8m53x``). ID files stay available so links that
+    # were shared with an ID keep working.
+    profiles = {}
     for player in sorted(profile_names, key=str.casefold):
         if is_reserve_reference(player):
             continue
@@ -501,66 +503,68 @@ def build_snapshot(data_dir):
         canonical_name = (
             adapter.player_name(player_id) if player_id is not None else player
         )
-        profile_path = _player_slug(canonical_name)
         profile_key = (
             ("id", player_id)
-            if player_id is not None
+            if adapter.is_versioned and player_id is not None
             else ("name", canonical_name.casefold())
         )
-        existing_key = profile_slugs.get(profile_path)
-        if existing_key is not None and existing_key != profile_key:
-            raise ValueError(f"Player profile slug collision: {profile_path}")
-        profile_slugs[profile_path] = profile_key
-        if player_id is not None:
-            profiles_by_id.setdefault(
-                player_id,
-                build_profile(canonical_name),
-            )
-            profile = profiles_by_id[player_id]
-        else:
-            profile = build_profile(canonical_name)
-        route_key = (
-            player_id
-            if adapter.is_versioned and player_id is not None
-            else profile_path
-        )
-        profile_routes[profile_path] = route_key
-        files[f"players/{route_key}.json"] = profile
-        if route_key != profile_path:
-            files[f"players/{profile_path}.json"] = profile
+        profiles.setdefault(profile_key, canonical_name)
 
+    aliases = []
     if adapter.is_versioned:
         aliases_path = adapter.data_dir / "player_aliases.csv"
         with aliases_path.open("r", encoding="utf-8-sig", newline="") as file:
             for row in csv.DictReader(file):
                 player_id = row["PlayerID"]
-                profile = profiles_by_id.get(player_id)
-                if profile is None:
-                    canonical_name = adapter.player_name(player_id)
-                    profile = build_profile(canonical_name)
-                    profiles_by_id[player_id] = profile
-                    files[f"players/{player_id}.json"] = profile
-                    canonical_slug = _player_slug(canonical_name)
-                    existing_key = profile_slugs.get(canonical_slug)
-                    if (
-                        existing_key is not None
-                        and existing_key != ("id", player_id)
-                    ):
-                        raise ValueError(
-                            f"Player profile slug collision: {canonical_slug}"
-                        )
-                    profile_slugs[canonical_slug] = ("id", player_id)
-                    profile_routes[canonical_slug] = player_id
-                    files[f"players/{canonical_slug}.json"] = profile
-                profile_path = _player_slug(row["Alias"])
-                existing_key = profile_slugs.get(profile_path)
-                if existing_key is not None and existing_key != ("id", player_id):
-                    raise ValueError(
-                        f"Player profile slug collision: {profile_path}"
-                    )
-                profile_slugs[profile_path] = ("id", player_id)
-                profile_routes[profile_path] = player_id
-                files[f"players/{profile_path}.json"] = profile
+                profiles.setdefault(("id", player_id), adapter.player_name(player_id))
+                aliases.append((row["Alias"], ("id", player_id)))
+
+    slug_owners = {}
+    for profile_key, canonical_name in profiles.items():
+        slug_owners.setdefault(_player_slug(canonical_name), []).append(profile_key)
+
+    def _route_suffix(profile_key):
+        kind, value = profile_key
+        if kind == "id":
+            return value.split("_", 1)[-1]
+        return hashlib.sha256(value.encode("utf-8")).hexdigest()[:5]
+
+    profile_routes = {}
+    route_owner = {}
+    for profile_key, canonical_name in sorted(
+        profiles.items(), key=lambda item: (item[1].casefold(), item[0])
+    ):
+        slug = _player_slug(canonical_name)
+        route = (
+            slug
+            if len(slug_owners[slug]) == 1
+            else f"{slug}-{_route_suffix(profile_key)}"
+        )
+        if route_owner.get(route, profile_key) != profile_key:
+            raise ValueError(f"Player profile route collision: {route}")
+        route_owner[route] = profile_key
+        if len(slug_owners[slug]) == 1:
+            profile_routes[slug] = route
+        profile = build_profile(canonical_name)
+        profile["slug"] = route
+        files[f"players/{route}.json"] = profile
+        if profile_key[0] == "id":
+            files[f"players/{profile_key[1]}.json"] = profile
+
+    routes_by_key = {key: route for route, key in route_owner.items()}
+    for alias, profile_key in aliases:
+        alias_slug = _player_slug(alias)
+        route = routes_by_key[profile_key]
+        owners = slug_owners.get(alias_slug, [])
+        if profile_key in owners and len(owners) > 1:
+            continue  # ambiguous name: only the suffixed routes exist
+        if any(owner != profile_key for owner in owners) or (
+            route_owner.get(alias_slug, profile_key) != profile_key
+        ):
+            raise ValueError(f"Player profile slug collision: {alias_slug}")
+        profile_routes[alias_slug] = route
+        if alias_slug != route:
+            files[f"players/{alias_slug}.json"] = files[f"players/{route}.json"]
 
     files["player-routes.json"] = profile_routes
     for label, payload in season_payloads.items():

@@ -485,8 +485,9 @@ def test_versioned_snapshot_exports_display_names_not_ids(tmp_path):
         "Fred*",
     ]
     assert season["scores"][0]["team2Players"] == "José | Fred*"
-    assert files["player-routes.json"]["an"] == "plr_abcde"
-    assert files["player-routes.json"]["jose"] == "plr_mnpqr"
+    assert files["player-routes.json"]["an"] == "an"
+    assert files["player-routes.json"]["jose"] == "jose"
+    assert files["player-routes.json"]["joseph"] == "jose"
     assert files["players/plr_abcde.json"] == files["players/an.json"]
     serialized = json.dumps({
         path: payload
@@ -508,7 +509,8 @@ def test_versioned_snapshot_exports_display_names_not_ids(tmp_path):
         if path != "player-routes.json"
     )
     assert "player-routes.json" in archive_files
-    assert "plr_abcde" in archive_files["player-routes.json"]
+    assert "plr_" not in archive_files["player-routes.json"]
+    assert "players/plr_abcde.json" in archive_files
     site_output = tmp_path / "static-site"
     build_site_from_archive(io.BytesIO(archive_bytes), site_output)
     assert (site_output / "data" / "player-routes.json").is_file()
@@ -560,7 +562,8 @@ def test_versioned_publisher_uploads_name_only_archive_before_dispatch(
             if path != "player-routes.json"
         )
         assert "player-routes.json" in contents
-        assert "plr_abcde" in contents["player-routes.json"]
+        assert '"an":"an"' in contents["player-routes.json"]
+        assert "players/plr_abcde.json" in contents
         return 201, {}
 
     class DispatchResponse:
@@ -801,8 +804,8 @@ def test_offline_player_rename_preserves_id_history_excel_and_old_profile_url(
     assert before_snapshot["players/an.json"]["name"] == "An"
     assert renamed_snapshot["players/anne.json"]["name"] == "Anne"
     assert renamed_snapshot["players/an.json"]["name"] == "Anne"
-    assert renamed_snapshot["player-routes.json"]["an"] == "plr_abcde"
-    assert renamed_snapshot["player-routes.json"]["anne"] == "plr_abcde"
+    assert renamed_snapshot["player-routes.json"]["an"] == "anne"
+    assert renamed_snapshot["player-routes.json"]["anne"] == "anne"
     assert renamed_snapshot["players/plr_abcde.json"]["name"] == "Anne"
     assert json.loads(subprocess_result.stdout.strip().splitlines()[-1])[0] == "Anne"
 

@@ -121,13 +121,18 @@ def test_activation_backs_up_before_atomic_switch_and_snapshot_uses_active_versi
     assert manifest["activeSeason"] == "2025-2026"
     assert files["players.json"] == ["Alice", "Bob"]
     assert files["seasons/2025-2026.json"]["playdays"][0]["location"] == "Hall"
-    alice_route = files["player-routes.json"]["alice"]
-    assert alice_route.startswith("plr_")
-    assert files[f"players/{alice_route}.json"]["name"] == "Alice"
+    assert files["player-routes.json"]["alice"] == "alice"
+    assert files["players/alice.json"]["name"] == "Alice"
+    assert files["players/alice.json"]["slug"] == "alice"
+    id_files = [path for path in files if path.startswith("players/plr_")]
+    # Links shared with a PlayerID keep working and point to the name route.
+    assert {"Alice", "Bob"} <= {files[path]["name"] for path in id_files}
+    for path in id_files:
+        assert files[path] == files[f"players/{files[path]['slug']}.json"]
     serialized = json.dumps({
         path: payload
         for path, payload in files.items()
-        if path != "player-routes.json" and not path.startswith("players/plr_")
+        if not path.startswith("players/plr_")
     }, ensure_ascii=False)
     assert "plr_" not in serialized
     assert "loc_" not in serialized
@@ -230,3 +235,36 @@ def test_rollback_reports_new_rows_and_requires_explicit_data_loss_confirmation(
         "rows_now": 2,
     }
     assert active_data_dir(data_root) == data_root
+
+
+def test_profile_routes_add_an_id_suffix_only_for_duplicate_name_slugs(tmp_path):
+    data_root, staging_dir = _make_staging(tmp_path, active_season=True)
+    backup_path = tmp_path / "backups" / "before-activation"
+    backup_path.parent.mkdir()
+    data_versions.activate_staged_version(data_root, staging_dir, backup_path)
+    players_path = active_data_dir(data_root) / "players.csv"
+    with players_path.open("r", encoding="utf-8", newline="") as file:
+        rows = list(csv.DictReader(file))
+    ids = {row["Name"]: row["PlayerID"] for row in rows}
+    for row in rows:
+        if row["Name"] == "Bob":
+            row["Name"] = "Álice"  # same slug as "Alice", different player
+    with players_path.open("w", encoding="utf-8", newline="") as file:
+        writer = csv.DictWriter(file, fieldnames=rows[0].keys())
+        writer.writeheader()
+        writer.writerows(rows)
+
+    _, files = build_snapshot(data_root)
+
+    routes = {
+        files[f"players/{ids[name]}.json"]["name"]: files[f"players/{ids[name]}.json"]["slug"]
+        for name in ("Alice", "Bob")
+    }
+    assert routes == {
+        "Alice": f"alice-{ids['Alice'].split('_', 1)[1]}",
+        "Álice": f"alice-{ids['Bob'].split('_', 1)[1]}",
+    }
+    assert "alice" not in files["player-routes.json"]
+    assert "players/alice.json" not in files
+    for route in routes.values():
+        assert files[f"players/{route}.json"]["slug"] == route

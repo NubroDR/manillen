@@ -438,11 +438,13 @@ def test_snapshot_matches_legacy_output_after_id_version_activation(tmp_path):
         for path, payload in legacy_files.items()
         if path != "player-routes.json"
     }
-    assert id_files["player-routes.json"]["an"].startswith("plr_")
-    assert id_files["player-routes.json"]["freddy"].startswith("plr_")
-    for slug, route in id_files["player-routes.json"].items():
-        if route.startswith("plr_"):
-            assert id_files[f"players/{route}.json"] == id_files[f"players/{slug}.json"]
+    assert id_files["player-routes.json"]["an"] == "an"
+    assert id_files["player-routes.json"]["freddy"] == "freddy"
+    id_paths = [path for path in id_files if path.startswith("players/plr_")]
+    assert id_paths
+    for path in id_paths:
+        route = id_files[path]["slug"]
+        assert id_files[path] == id_files[f"players/{route}.json"]
 
 
 def test_snapshot_is_deterministic_json_only_and_never_changes_source(tmp_path):
