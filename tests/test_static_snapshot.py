@@ -938,7 +938,7 @@ def test_profile_view_has_positive_tone_and_safe_zero_game_rate():
     assert "season.hasindividualdata !== false" in app
     # Filter placeholders (layout-shift guard) use the same counts in both files.
     index_html = (root / "site" / "index.html").read_text(encoding="utf-8")
-    counts = "{ tussenstand: 2, speeldagen: 1, scores: 3, parenhistoriek: 1 }"
+    counts = "{ tussenstand: 2, speeldagen: 2, scores: 3, parenhistoriek: 1 }"
     assert f"const counts = {counts};" in index_html
     assert f"const filterfieldcount = {counts};" in app
     # F5-21: ranking chart is inline SVG with a table alternative.

@@ -725,7 +725,7 @@ select:focus-visible {
 
 .profile-attendance-season ul {
   display: grid;
-  gap: 7px;
+  gap: 0;
   margin: 0;
   padding: 0 4px 12px 22px;
   color: var(--muted);
@@ -735,6 +735,18 @@ select:focus-visible {
 .profile-attendance-season time {
   color: var(--ink);
   font-variant-numeric: tabular-nums;
+}
+
+.profile-playday-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--ink);
+  text-underline-offset: 3px;
+}
+
+.profile-playday-link time {
+  color: inherit;
 }
 
 .player-result-record {
