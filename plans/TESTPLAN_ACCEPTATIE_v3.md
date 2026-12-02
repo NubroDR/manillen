@@ -4,6 +4,14 @@
 
 **Basisregel voor alle tests:** gebruik uitsluitend tijdelijke testdata (`MANILLEN_DATA_DIR`); de echte `data/` blijft ongewijzigd.
 
+### ID-migratie dry-run op een kopie van de NAS-data (2026-12-02)
+
+- **Bron:** kopie van `/volume1/manillen_data` door de gebruiker, buiten de repo. Alle uitvoer met namen staat privé buiten de repo (niet in Git).
+- **Nulmeting en voorstel:** 26 spelers, 5 locaties; 0 schemaproblemen, naamvarianten, normalisatiebotsingen, ongeldige/gelijke scores, ongeldige reservetokens en partnercount-drift. 5 namen buiten de huidige pool: 3 alleen in de seizoenshistoriek, 2 alleen als ingevulde reserve.
+- **Review (keuzes gebruiker):** oud-spelers inactief; ingevulde reserves actief zonder poollidmaatschap; geen dubbels (geen aliassen); alle locaties actief. Nieuw voorstel met herberekende hash + approval; `stage_ids.py` valideerde de staging (33 scorerijen, partnertotaal 60).
+- **Proefactivatie op een tweede kopie:** `data_versions.py activate` met externe backup; snapshot vóór/na identiek voor `manifest` (actief seizoen, seizoenindex), alle seizoens-, klassement-, scores- en Hall-of-Fame-bestanden; enkel `player-routes.json` verwijst nu naar PlayerID's en er komen 24 `players/plr_*.json` bij (oude naam-slugs blijven werken). De beheer-app op de ID-versie toont dezelfde pool, speeldagen, locaties en scorestatus als op de legacy-data (F4-xx klassement/partnercounts identiek). `rollback` met externe backup: snapshot na rollback exact gelijk aan vóór activatie. De kopie van de gebruiker bleef byte-identiek (sha256 van alle bestanden vóór/na).
+- **Open:** productieactivatie (aparte goedkeuring); daarna publiceren en profiel-URL's met ID's live controleren.
+
 ### Fase 6 opruimen + 7C benaming (2026-12-02)
 
 - **Gedaan:** `mirror_app/` verwijderd; `mirror_app/data` → `preview_data/` (zelfde inhoud, git-rename); tests importeren uit `manillen_core`; Dockerfile kopieert geen `mirror_app` meer; getrackte `__pycache__`-bestanden uit de index; README, `legacy/README.md`, AI-instructies (`.claude` → `.github` gesynchroniseerd) en meldingen van `publish_mirror.py`/`build_static_site.py`/`github_publish.py` spreken van beheer-app en publieke site (F7-12).
