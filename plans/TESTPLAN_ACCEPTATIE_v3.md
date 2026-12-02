@@ -10,7 +10,8 @@
 - **Nulmeting en voorstel:** 26 spelers, 5 locaties; 0 schemaproblemen, naamvarianten, normalisatiebotsingen, ongeldige/gelijke scores, ongeldige reservetokens en partnercount-drift. 5 namen buiten de huidige pool: 3 alleen in de seizoenshistoriek, 2 alleen als ingevulde reserve.
 - **Review (keuzes gebruiker):** oud-spelers inactief; ingevulde reserves actief zonder poollidmaatschap; geen dubbels (geen aliassen); alle locaties actief. Nieuw voorstel met herberekende hash + approval; `stage_ids.py` valideerde de staging (33 scorerijen, partnertotaal 60).
 - **Proefactivatie op een tweede kopie:** `data_versions.py activate` met externe backup; snapshot vóór/na identiek voor `manifest` (actief seizoen, seizoenindex), alle seizoens-, klassement-, scores- en Hall-of-Fame-bestanden; enkel `player-routes.json` verwijst nu naar PlayerID's en er komen 24 `players/plr_*.json` bij (oude naam-slugs blijven werken). De beheer-app op de ID-versie toont dezelfde pool, speeldagen, locaties en scorestatus als op de legacy-data (F4-xx klassement/partnercounts identiek). `rollback` met externe backup: snapshot na rollback exact gelijk aan vóór activatie. De kopie van de gebruiker bleef byte-identiek (sha256 van alle bestanden vóór/na).
-- **Open:** productieactivatie (aparte goedkeuring); daarna publiceren en profiel-URL's met ID's live controleren.
+- **Productie (2026-12-02):** activatie op een verse kopie buiten OneDrive, `versions/` + `active-version.json` door de gebruiker op de NAS gezet en gepubliceerd. Publish-run `46980169618` en Pages-run `46980225738` geslaagd. Live: `buildId` `f9438c81ca59532d` (vooraf berekend op de kopie), `player-routes.json` verwijst naar `plr_…`, de 20 spelerslinks op de startpagina gebruiken ID-routes, een profiel opent via ID-route én via de oude naam-slug zonder fouten (390 px, Playwright).
+- **Open:** entrypoint-seeds voor ID-bestanden; 7D.
 
 ### Fase 6 opruimen + 7C benaming (2026-12-02)
 
