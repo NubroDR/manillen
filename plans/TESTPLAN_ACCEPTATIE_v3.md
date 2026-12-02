@@ -8,6 +8,7 @@
 
 - **F5-01:** Scores-teams, Parenhistoriek en de awardnamen in Seizoenen hebben nu dezelfde inline profielknop als Speeldagen; Tussenstand, Hall of Fame en profielpartners hadden al een profielkolom. Reserveplaatsen en `*`-reserves krijgen geen knop (F5-03).
 - **Browser (lokaal, publieke snapshot):** alle zes routes op 360/375/390/768/1280 px: 371 profielknoppen op 390 px, alle linkdoelen bestaan als profielbestand (geen dode links), tikzone ≥ 44×44 px, geen overflow of consolefouten.
+- **Preview:** commit `636d401`, Pages-run `46854068666` geslaagd; live op 360 en 1280 px: knoppen aanwezig in Scores (126), Parenhistoriek (118) en Seizoenen (41), geen overflow, profiel opent vanuit Parenhistoriek zonder fouten.
 - F5-02 (aparte **Open profiel**-knop bij filters) is niet van toepassing: de filters zijn vrije zoekvelden; namen in de resultaten hebben zelf een profielknop.
 
 ### Voortgang Fase 2 tafelrangschikking (2026-12-02)
