@@ -84,19 +84,19 @@ CSV_ROUTE_INVENTORY = (
     {
         "file": "seasons.csv",
         "role": "season register",
-        "read_by": ["app.py", "mirror_app/season_helpers.py"],
-        "written_by": ["mirror_app/season_helpers.py"],
+        "read_by": ["app.py", "manillen_core/season_helpers.py"],
+        "written_by": ["manillen_core/season_helpers.py"],
     },
     {
         "file": "seasons_history.csv",
         "role": "legacy awards",
-        "read_by": ["app.py", "mirror_app/season_helpers.py"],
+        "read_by": ["app.py", "manillen_core/season_helpers.py"],
         "written_by": [],
     },
     {
         "file": "seasons_playdays_legacy.csv",
         "role": "legacy playday metadata",
-        "read_by": ["app.py", "mirror_app/season_helpers.py"],
+        "read_by": ["app.py", "manillen_core/season_helpers.py"],
         "written_by": [],
     },
 )

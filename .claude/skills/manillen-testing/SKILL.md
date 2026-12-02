@@ -1,6 +1,6 @@
 ---
 name: manillen-testing
-description: "Plan, add, run, or troubleshoot tests for the Manillen Python/Shiny repository. Use when validating code changes, fixing bugs, adding pytest coverage, investigating test failures, or selecting a safe regression and smoke-test strategy for the writable app, data helpers, publishing, or read-only mirror."
+description: "Plan, add, run, or troubleshoot tests for the Manillen Python/Shiny repository. Use when validating code changes, fixing bugs, adding pytest coverage, investigating test failures, or selecting a safe regression and smoke-test strategy for the writable app, data helpers, publishing, or the public site."
 ---
 
 # Manillen Testing
@@ -24,7 +24,7 @@ Validate Manillen changes with focused, meaningful tests while protecting persis
 3. **Write tests at the right level**
    - Add pure unit tests for deterministic calculations and validation, with explicit edge cases and expected outputs.
    - Add integration tests for CSV schemas, path resolution, backups, atomic writes, migration behavior, and publishing boundaries. Assert both intended results and preservation of unrelated data.
-   - For Shiny or mirror changes, test startup/rendering and relevant user interactions when the project’s available tooling supports it. Keep the writable app and public read-only mirror boundaries explicit; the mirror must never write.
+   - For beheer-app or public-site changes, test startup/rendering and relevant user interactions when the project’s available tooling supports it. Keep the beheer-app and public-site boundaries explicit; the public site must never write.
    - For data migrations, verify dry-run immutability, idempotence, backup behavior, referential integrity, and before/after invariants using disposable copies. Never run apply against the repository's real `data/` during tests.
    - Prefer regression tests that fail on the original bug and pass after the fix. Avoid tests that merely mirror implementation details.
 

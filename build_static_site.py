@@ -1,4 +1,4 @@
-"""Assemble static mirror assets and a derived JSON snapshot in a new directory."""
+"""Assemble the public site assets and a derived JSON snapshot in a new directory."""
 
 import argparse
 import hashlib
@@ -197,7 +197,7 @@ def build_site_from_archive(archive_path, output_dir):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="Assemble the read-only Manillen static mirror."
+        description="Assemble the Manillen public site."
     )
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--data-dir", type=Path)

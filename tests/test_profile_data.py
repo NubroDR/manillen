@@ -4,7 +4,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from mirror_app.score_helpers import compute_standings
+from manillen_core.score_helpers import compute_standings
 from profile_data import profile_data
 
 

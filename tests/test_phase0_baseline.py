@@ -3,8 +3,8 @@ import json
 from itertools import combinations
 from pathlib import Path
 
-from mirror_app.data_helpers import load_pairing_counts
-from mirror_app.score_helpers import compute_standings
+from manillen_core.data_helpers import load_pairing_counts
+from manillen_core.score_helpers import compute_standings
 
 
 PLAYERS = ("Alice", "Bob", "Casey", "Dana")

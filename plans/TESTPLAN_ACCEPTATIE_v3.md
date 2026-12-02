@@ -4,6 +4,12 @@
 
 **Basisregel voor alle tests:** gebruik uitsluitend tijdelijke testdata (`MANILLEN_DATA_DIR`); de echte `data/` blijft ongewijzigd.
 
+### Fase 6 opruimen + 7C benaming (2026-12-02)
+
+- **Gedaan:** `mirror_app/` verwijderd; `mirror_app/data` → `preview_data/` (zelfde inhoud, git-rename); tests importeren uit `manillen_core`; Dockerfile kopieert geen `mirror_app` meer; getrackte `__pycache__`-bestanden uit de index; README, `legacy/README.md`, AI-instructies (`.claude` → `.github` gesynchroniseerd) en meldingen van `publish_mirror.py`/`build_static_site.py`/`github_publish.py` spreken van beheer-app en publieke site (F7-12).
+- **Controle:** pytest 140 passed, 1 skipped (incl. AI-sync-test en de Dockerfile-importtest zonder uitzondering voor `mirror_app`); `publish_mirror.py --data-dir preview_data` gaf dezelfde buildId `ac097b82197c03fe` als de vorige build uit `mirror_app/data`.
+- **Open:** NAS-redeploy na merge (Dockerfile gewijzigd); entrypoint-seeds voor ID-bestanden na de ID-migratie.
+
 ### Fase 7B beheer-app (2026-12-02)
 
 - **Gebouwd:** tabbladen Vandaag, Speeldag, Scorebladen, Scores invoeren en Beheer (F7-01). Knoppen in herrenderde blokken zijn gewone knoppen met `Shiny.setInputValue` (navigatie `goto`, `delete_playday`, `admin_action`): een opnieuw gerenderde actieknop zou zijn klikteller verliezen, waardoor de oude verwijderknoppen na een verversing konden haperen. Publicatiestatus via `snapshot_build_id` ↔ live `data/manifest.json` in een Shiny `ExtendedTask`.

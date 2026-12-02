@@ -125,6 +125,6 @@ def test_dockerfile_copies_every_local_module_the_app_imports():
                         missing.add(name)
                     pending.append(name)
                 elif (root / name).is_dir() and (root / name / "__init__.py").exists():
-                    if name not in copied_dirs and name != "mirror_app":
+                    if name not in copied_dirs:
                         missing.add(name)
     assert not missing, f"Dockerfile does not copy: {sorted(missing)}"

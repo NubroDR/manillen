@@ -1,18 +1,17 @@
 # Manillen
 
-Een Shiny for Python-app om 2v2-manillen-tafels te organiseren voor een familie-speeldag. De app zoekt een eerlijke spelersverdeling, bewaart de speeldag, genereert scorebladen en houdt scores en klassementen bij.
+Manillen organiseert 2v2-manillen-tafels voor een familie-speeldag. De beheer-app (Shiny for Python) zoekt een eerlijke spelersverdeling, bewaart de speeldag, genereert scorebladen en houdt de scores bij; de publieke site toont klassementen, speeldagen en spelersprofielen.
 
 ## Projectstatus
 
-Deze repository is de actuele basis voor de volledige NAS-applicatie en de read-only GitHub Pages-app. De schrijfbare hoofdapp staat in `app.py`; de productie-URL <https://nubrodr.github.io/manillen/> toont sinds 2026-12-02 de nieuwe statische publieke site (vanilla JS met afgeleide JSON). De oude Shinylive-app in `mirror_app/` is niet meer live en wordt in Fase 6 opgeruimd.
+De repository bevat twee delen:
 
-De hoofdrepo is hernoemd van `NubroDR/Manillen` naar `NubroDR/manillen`. Een HTTP HEAD-controle op 2026-12-01 gaf status 200 voor de nieuwe Pages-URL en 404 voor de oude URL met hoofdletter. Dit bevestigt alleen de URL-bereikbaarheid, niet de werking van de app; er is geen productiepublicatie of cutover uitgevoerd.
+- de **beheer-app** (`app.py`, Shiny for Python) op de NAS: speeldag opmaken, scorebladen, scores invoeren, seizoenen beheren en publiceren;
+- de **publieke site** (`site/`, statisch, vanilla JS met afgeleide JSON) op <https://nubrodr.github.io/manillen/>, live sinds 2026-12-02: tussenstand, speeldagen, scores, parenhistoriek, seizoenen, Hall of Fame en spelersprofielen.
 
-De nieuwe statische mirror staat alleen op de aparte preview <https://nubrodr.github.io/manillen-preview/>. De recentste previewdeploy bevat de tabelkopuitlijning: commit `55364b0` en geslaagde [Pages-run 46745532031](https://github.com/NubroDR/manillen-preview/actions/runs/46745532031). In de browser zijn alle zes tabellen op 360, 375, 390, 768 en 1280 px gecontroleerd: koppen en waarden zijn uitgelijnd en er is geen pagina-overflow. Ook de compacte profielrijen, reservescores, profielcirkel (1,5 rem) en 44×44 px tikzone zijn eerder bevestigd.
+De beheer-app publiceert alleen afgeleide JSON naar de publieke site. De vroegere Shinylive-app (`mirror_app/`) is in Fase 6 verwijderd; de publieke momentopname die ze gebruikte staat nu in `preview_data/`. Wijzigingen aan de publieke site gaan eerst naar de aparte preview <https://nubrodr.github.io/manillen-preview/>.
 
-Stabiele PlayerID-profielroutes zijn geïmplementeerd. Browsercontrole met alleen tijdens de test onderschepte synthetische fixtures bevestigde de ID-route, de oude alias-slug en de fallback wanneer `player-routes.json` ontbreekt. De preview gebruikt de bestaande publieke snapshot, die geen actieve ID-versie bevat; live profielen gebruiken daar dus nog naam-slugs. De feedback over verborgen reserveknoppen, Hall of Fame-profielen en de rangschikking (gewonnen, puntensaldo, aanwezigheid) is verwerkt. Productie-`docs/`, NAS-data, migratie en productiecutover zijn niet aangepast of uitgevoerd.
-
-Speeldagen toont W-L-resultaten pas na afloop volgens `Europe/Amsterdam`, plant een verversing op de volgende Amsterdamse middernacht en toont tot die tijd alleen de spelerslijst; ingevulde reservespelers hebben een `*`, net als Scores en Tussenstand. De preview heeft een eigen SVG-favicon; de bestaande productiepagina serveert al `favicon.ico`. Gelijke scores worden als ongeldig aangeduid en tellen niet mee in klassementen. Mobiele tabellen blijven horizontaal verschuifbaar. De oude Shinylive-worker is op het previewpad opgeruimd en de rollback/startup is in de preview gerepeteerd en gevalideerd (F1-44). Zie [het implementatieplan](./plans/IMPLEMENTATIEPLAN_PROFIELEN_IDS_MOBIEL_v3.md) en [het testplan](./plans/TESTPLAN_ACCEPTATIE_v3.md) voor de open acceptatiepunten.
+Nog open: de ID-migratie op de echte NAS-data (Fasen 3–4) en spelers- en locatiebeheer in de beheer-app (7D). Zie [het implementatieplan](./plans/IMPLEMENTATIEPLAN_PROFIELEN_IDS_MOBIEL_v3.md) en [het testplan](./plans/TESTPLAN_ACCEPTATIE_v3.md).
 
 ## LLM-context en wijzigingsbasis
 
@@ -30,7 +29,7 @@ Wanneer een wijziging een van deze punten raakt, werk dan dit bestand direct bij
 - nieuwe datafiles of gewijzigde CSV/Excel-structuur
 - gewijzigde deployment of Docker/NAS-opzet
 - nieuwe GitHub Actions- of publish-workflows
-- architectural changes in `app.py`, `mirror_app/` of workflow
+- architectural changes in `app.py`, `site/` of workflow
 - nieuwe env-vars, startup-commando's of lokale/ publieke deploy-flow
 - wijziging in spelregels, scorelogica of onderliggende berekeningen
 
@@ -49,7 +48,7 @@ Kortom: als een wijziging "groot" is, dan is een README-update verplicht. Als ee
 - Alle ingevulde scores voor een speeldag met één knop opslaan; onvolledige spellen worden overgeslagen met een melding.
 - Op de publieke site: tussenstand, speeldagen, scores, parenhistoriek, seizoenen en Hall of Fame bekijken (de beheer-app toont deze overzichten niet meer).
 - Startscherm **Vandaag** in de beheer-app met de stappen van de speeldag: indeling, scorebladen, scores en of de publieke site al bijgewerkt is.
-- Doorklikbare spelersnavigatie in de statische mirror: op elke pagina is de spelersnaam zelf de link naar het profiel. De naam oogt als gewone tekst (geen blauw, geen onderstreping), kleurt bij hover/focus in de accentkleur met tooltip "Ga naar profiel" en heeft een tikzone van 44×44 px. Reserveplaatsen en ingevulde reserves (`*`) zijn geen link. Profielpagina's tonen seizoensresultaten en geregistreerde speeldagen met locaties.
+- Doorklikbare spelersnavigatie op de publieke site: op elke pagina is de spelersnaam zelf de link naar het profiel. De naam oogt als gewone tekst (geen blauw, geen onderstreping), kleurt bij hover/focus in de accentkleur met tooltip "Ga naar profiel" en heeft een tikzone van 44×44 px. Reserveplaatsen en ingevulde reserves (`*`) zijn geen link. Profielpagina's tonen seizoensresultaten en geregistreerde speeldagen met locaties.
 - Spelersprofielen tonen aantal speeldagen, W-L, winstpercentage ("niet beschikbaar" bij 0 spellen), saldo, 3-0-tafels, Hall-of-Fame-prijzen, plaats per seizoen, rankingverloop (inline SVG met tabel), recente vorm over de laatste vijf speeldagen en een partneroverzicht. Alles wordt in Python berekend (`manillen_core/profile_helpers.py`); spellen als ingevulde reserve tellen niet mee voor het eigen profiel.
 - De publieke site publiceren naar GitHub Pages (statische site sinds de cutover van 2026-12-02).
 
@@ -57,7 +56,7 @@ Kortom: als een wijziging "groot" is, dan is een README-update verplicht. Als ee
 
 ```text
 .
-├── app.py                    # Volledige schrijfbare NAS-app.
+├── app.py                    # Beheer-app (Shiny) voor de NAS.
 ├── data_paths.py             # Datastore-root en fail-closed resolutie via active-version.json.
 ├── manillen_core/            # Gedeelde CSV-, seizoen-, score-, profiel- en referentiehelpers.
 ├── manillen_functions.py     # Indeling, paringen en scorebladlogica.
@@ -71,9 +70,10 @@ Kortom: als een wijziging "groot" is, dan is een README-update verplicht. Als ee
 ├── docker-compose.yml        # Portainer Stack-configuratie.
 ├── docker-entrypoint.sh      # Seedt ontbrekende bestanden in MANILLEN_DATA_DIR of /app/data.
 ├── .dockerignore             # Beperkt de Docker build context.
-├── publish_mirror.py         # Bouwt de statische mirror uit CSV-data of een JSON-archief.
-├── generate_static_snapshot.py # Afgeleide JSON voor de nieuwe statische mirror.
-├── build_static_site.py      # Bouwt een statische preview in een lege outputmap.
+├── publish_mirror.py         # Bouwt de publieke site uit CSV-data of een JSON-archief (workflow).
+├── generate_static_snapshot.py # Afgeleide JSON voor de publieke site; ook de buildId-controle.
+├── build_static_site.py      # Bouwt de publieke site in een lege outputmap.
+├── prepare_legacy_pages.py   # Vangnet in de Pages-workflow bij terugdraaien naar een Shinylive-export.
 ├── migrate_ids.py            # Maakt een privé, alleen-lezen ID-migratievoorstel.
 ├── stage_ids.py              # Bouwt een gevalideerde, inactieve ID-stagingversie.
 ├── versioned_data.py         # Schema- en referentievalidatie voor ID-datasets.
@@ -81,7 +81,8 @@ Kortom: als een wijziging "groot" is, dan is een README-update verplicht. Als ee
 ├── rename_player.py          # Offline spelersnaam wijzigen met behoud van PlayerID.
 ├── sync_ai_instructions.py  # Houdt AI-instructies in .github (Copilot) en .claude (Claude Code) gelijk.
 ├── CLAUDE.md                 # Startpunt voor Claude Code; regels/skills in .claude/.
-├── site/                     # Bronbestanden van de nieuwe vanilla-JS preview.
+├── site/                     # Bronbestanden van de publieke site (vanilla JS).
+├── www/                      # CSS en JavaScript van de beheer-app.
 ├── static_snapshot.zip       # JSON-only invoerarchief voor de handmatige Pages-workflow.
 ├── data/
 │   ├── AllPlayers.csv        # Beschikbare spelers, één naam per regel.
@@ -91,12 +92,7 @@ Kortom: als een wijziging "groot" is, dan is een README-update verplicht. Als ee
 │   ├── reserve_assignments.csv # Ingevulde reservenamen per Date en Slot.
 │   ├── Scorebladen.xlsx      # Leeg Excel-template.
 │   └── Scorebladen/          # Gegenereerde scorebladen; lokaal genegeerd door git.
-├── mirror_app/
-│   ├── app.py                # Huidige alleen-lezen Shiny-app voor publicatie.
-│   ├── data/                 # Publieke snapshot van de CSV-data.
-│   ├── *_helpers.py          # Compatibiliteitsre-exports uit manillen_core/.
-│   ├── requirements.txt      # Shinylive-compatibele dependency.
-│   └── README.md             # Korte handleiding voor de GitHub Pages-app.
+├── preview_data/             # Publieke CSV-momentopname voor preview en lokale demo (geen NAS-data).
 ├── tests/                    # Geïsoleerde pytest-suite en tijdelijke fixtures.
 ├── legacy/
 │   ├── ManillenGUI.py        # Oude Tkinter/ipywidgets-interface.
@@ -197,9 +193,9 @@ De backupmap moet nog niet bestaan en buiten de datastore en repository liggen. 
 
 **Niet op de echte NAS-datastore toepassen.** De hoofdapp, scorebladexport en snapshot-/archiefopbouw zijn op tijdelijke fixtures met een actieve ID-versie getest, maar de volledige Fase 4-acceptatie en productievalidatie zijn nog open. Productieactivatie blijft geblokkeerd totdat de volledige regressie- en acceptatiesuite, deployment-/rollbackcontrole en aparte migratiegoedkeuring gereed zijn. Gebruik deze commando's nu alleen met tijdelijke testdata.
 
-## Statische mirror-preview (preview live; productiecutover open)
+## Publieke site: opbouw en preview
 
-De berekeningen voor de NAS-app en generator staan nu in `manillen_core/`; de oude `mirror_app/*_helpers.py`-imports blijven als compatibiliteitsshims bestaan. `generate_static_snapshot.py` maakt alleen afgeleide JSON en `build_static_site.py` assembleert die met de statische bronbestanden uit `site/`. Beide schrijven uitsluitend naar een expliciet opgegeven, lege outputmap. Gebruik voor tests een tijdelijke datastore:
+De berekeningen voor de beheer-app en de generator staan in `manillen_core/`. `generate_static_snapshot.py` maakt alleen afgeleide JSON en `build_static_site.py` assembleert die met de statische bronbestanden uit `site/`. Beide schrijven uitsluitend naar een expliciet opgegeven, lege outputmap. Gebruik voor tests een tijdelijke datastore, bijvoorbeeld een kopie van `preview_data/`:
 
 ```powershell
 $env:MANILLEN_DATA_DIR = "<tijdelijke fixturemap>"
@@ -209,7 +205,7 @@ python -m http.server --directory "<previewmap>" 8000
 
 `github_publish.py` genereert op de NAS een afgeleide JSON-snapshot en uploadt die als één `static_snapshot.zip`; de bron-CSV's worden niet door deze nieuwe knopstroom geüpload. De handmatige `publish-mirror.yml`-workflow assembleert het archief met `publish_mirror.py` naar `docs/`, zonder Shinylive-installatie. De eerste productiepublicatie (cutover) gebeurde op 2026-12-02 vanuit de NAS-knop **Opslaan en publiceren**: upload `01d9a5c`, Publish-run `46872805548` en Pages-run `46872852790` geslaagd. Terugdraaien kan door de commit "Update public Manillen mirror" op `main` terug te draaien; de Pages-workflow publiceert dan de vorige `docs/`.
 
-In De statische mirror toont W-L-resultaten op Speeldagen pas na afloop van de speeldag in de tijdzone `Europe/Amsterdam`; de pagina ververst de status bij een datumwissel. Tot die tijd toont de tafel de spelerslijst zonder uitslagen. Na afloop staan de spelers verticaal gerangschikt op W-L met een plaatsnummer: de plaats volgt uit (gewonnen, gespeeld), gelijke waarden delen een plaats (bv. 1, 2, 2, 2) en het saldo telt niet mee. Een tafel zonder drie geldige spellen krijgt het label Onvolledig; een dubbele spelrij (zelfde datum, tafel en spelnummer) telt nergens mee, ook niet in Tussenstand en profielen, en wordt bij de tafel gemeld. ingevulde reservespelers krijgen, net als in Scores en de Tussenstand, een `*` achter hun naam. Tussenstand en Scores filteren per seizoen (zonder optie voor alle seizoenen); oude seizoenen zonder individuele scores (`hasIndividualData: false`) staan grijs en niet-kiesbaar in de seizoenfilters, en een link naar zo'n seizoen valt terug op het actieve seizoen. Een spelersprofiel heeft geen filters: het toont zelf alle seizoenen met data; Seizoenen toont één overzichtsrij per seizoen en linkt naar de speeldagen wanneer die beschikbaar zijn. Mobiele tabellen blijven tabellen en kunnen horizontaal worden verschoven zonder pagina-overflow. Om verspringen tijdens het laden te vermijden (CLS) maakt een klein inline script in `site/index.html` vóór de eerste weergave lege plaatshouders voor de filters van de route; de aantallen moeten gelijk blijven aan `filterFieldCount` in `site/app.js` (de snapshottest controleert dit). De laadstatus is schermhoog, zodat de voettekst pas na het laden in beeld komt.
+Op de publieke site toont Speeldagen W-L-resultaten pas na afloop van de speeldag in de tijdzone `Europe/Amsterdam`; de pagina ververst de status bij een datumwissel. Tot die tijd toont de tafel de spelerslijst zonder uitslagen. Na afloop staan de spelers verticaal gerangschikt op W-L met een plaatsnummer: de plaats volgt uit (gewonnen, gespeeld), gelijke waarden delen een plaats (bv. 1, 2, 2, 2) en het saldo telt niet mee. Een tafel zonder drie geldige spellen krijgt het label Onvolledig; een dubbele spelrij (zelfde datum, tafel en spelnummer) telt nergens mee, ook niet in Tussenstand en profielen, en wordt bij de tafel gemeld. ingevulde reservespelers krijgen, net als in Scores en de Tussenstand, een `*` achter hun naam. Tussenstand en Scores filteren per seizoen (zonder optie voor alle seizoenen); oude seizoenen zonder individuele scores (`hasIndividualData: false`) staan grijs en niet-kiesbaar in de seizoenfilters, en een link naar zo'n seizoen valt terug op het actieve seizoen. Een spelersprofiel heeft geen filters: het toont zelf alle seizoenen met data; Seizoenen toont één overzichtsrij per seizoen en linkt naar de speeldagen wanneer die beschikbaar zijn. Mobiele tabellen blijven tabellen en kunnen horizontaal worden verschoven zonder pagina-overflow. Om verspringen tijdens het laden te vermijden (CLS) maakt een klein inline script in `site/index.html` vóór de eerste weergave lege plaatshouders voor de filters van de route; de aantallen moeten gelijk blijven aan `filterFieldCount` in `site/app.js` (de snapshottest controleert dit). De laadstatus is schermhoog, zodat de voettekst pas na het laden in beeld komt.
 
 ## Beheer-app (NAS)
 
@@ -268,7 +264,7 @@ Maak in Portainer een Stack from Git repository met deze repository. De stack ge
 
 Beperk de toegang tot het lokale netwerk of gebruik Tailscale om de NAS-app privé te bereiken. De app gebruikt absolute paden vanuit de projectcode en blijft daardoor onafhankelijk van de working directory. Na een nieuwe GitHub-versie haal je die in Portainer op en kies je **Pull and redeploy** of voer je de stack-update/redeploy uit, zodat de image opnieuw wordt gebouwd; `/app/data` blijft behouden. Deze handmatige NAS-redeploy is de deploymentacceptatie. Een Docker-build op de ontwikkelmachine is geen vereiste; de NAS-redeploy zelf is in deze ontwikkelomgeving niet uitgevoerd.
 
-De volledige NAS-app en de read-only GitHub Pages-app zijn aparte deployments. De Docker-container voert alleen `app.py` uit en draait `mirror_app/` niet als viewer.
+De beheer-app en de publieke site zijn aparte deployments. De Docker-container voert alleen `app.py` uit; de publieke site is statisch en draait op GitHub Pages.
 
 ### NAS -> GitHub Pages-publicatie voorbereiden
 
@@ -293,9 +289,9 @@ NAS-knop -> JSON-generator -> static_snapshot.zip -> GitHub API -> workflow_disp
 
 `data/seasons_history.csv`, `data/seasons_playdays_legacy.csv` en `data/hall_of_fame_check.csv` zijn opgenomen in Git en worden niet genegeerd, zodat ze beschikbaar zijn in de Portainer Stack-from-Git-build. De Hall-of-Fame-check is alleen voor tests; hij komt niet in de JSON-snapshot of Pages-uitvoer.
 
-## Read-only GitHub Pages-mirror
+## Publieke site (GitHub Pages)
 
-De live site is sinds 2026-12-02 de statische site; de Shinylive-app in `mirror_app/` en de CSV’s in `mirror_app/data/` (een publieke momentopname, nog gebruikt als previewdata) worden in Fase 6 opgeruimd. De nieuwe vanilla-JS mirror heeft zes routes en consumeert alleen afgeleide JSON. Spelerprofielen gebruiken stabiele PlayerID-routes (`players/<PlayerID>.json`); `player-routes.json` vertaalt zichtbare naam-slugs naar die routes. Oude naam-slugprofielen blijven als compatibiliteitsbestanden beschikbaar, inclusief slugs uit goedgekeurde aliassen. PlayerID's komen daardoor alleen in routebestanden en bestandsnamen voor, niet in de weergegeven spelersnamen of statistiekpayloads; ongekoppelde historische namen behouden hun slugroute. De statische site biedt standaard een lichte weergave, met een licht/donker-toggle die de keuze in de browser onthoudt; klassementmedailles en awardkolommen hebben bijpassende emoji's en kleuraccenten. CSS- en JavaScript-URL's gebruiken naast de snapshot-ID een fingerprint van de site-assets, zodat een vormgevingsupdate ook zichtbaar wordt wanneer de openbare JSON-snapshot niet is gewijzigd. De site is als preview gedeployed op <https://nubrodr.github.io/manillen-preview/>. De Pages-workflow past `prepare_legacy_pages.py` alleen toe op het deployment-artifact: statische exports blijven ongewijzigd; een legacy Shinylive-export registreert de service worker, wacht op activatie en herlaadt eenmaal als de pagina nog niet wordt bestuurd. De preview-rollback is in dezelfde browsercontext met een verse eerste load geslaagd zonder JavaScript- of consolefouten. De eerder vastgelegde rollbacktest verwijderde de worker voor `/manillen-preview/` en liet de toenmalige productie-worker onder `/Manillen/` staan; dit was vóór de repohernoeming. Productie-inhoud is niet gepubliceerd en de cutover blijft apart.
+De publieke site heeft zes routes en consumeert alleen afgeleide JSON. Spelerprofielen gebruiken stabiele PlayerID-routes (`players/<PlayerID>.json`); `player-routes.json` vertaalt zichtbare naam-slugs naar die routes. Oude naam-slugprofielen blijven als compatibiliteitsbestanden beschikbaar, inclusief slugs uit goedgekeurde aliassen. PlayerID's komen daardoor alleen in routebestanden en bestandsnamen voor, niet in de weergegeven spelersnamen of statistiekpayloads; ongekoppelde historische namen behouden hun slugroute. De statische site biedt standaard een lichte weergave, met een licht/donker-toggle die de keuze in de browser onthoudt; klassementmedailles en awardkolommen hebben bijpassende emoji's en kleuraccenten. CSS- en JavaScript-URL's gebruiken naast de snapshot-ID een fingerprint van de site-assets, zodat een vormgevingsupdate ook zichtbaar wordt wanneer de openbare JSON-snapshot niet is gewijzigd. Wijzigingen gaan eerst naar de preview <https://nubrodr.github.io/manillen-preview/>, gebouwd uit `preview_data/`. `site/service-worker-cleanup.js` ruimt bij bezoekers van de vroegere Shinylive-site de oude service worker op. De Pages-workflow past `prepare_legacy_pages.py` alleen toe op het deployment-artifact: een statische export blijft ongewijzigd, een Shinylive-export (alleen na terugdraaien naar een `docs/` van vóór 2026-12-02) start pas als de service worker de pagina bestuurt. Dit vangnet kan weg zodra terugdraaien naar de oude site niet meer nodig is.
 
 Maak een lokale preview met een geïsoleerde datastore en een nieuwe, lege uitvoermap:
 
@@ -305,16 +301,19 @@ python build_static_site.py --data-dir $env:MANILLEN_DATA_DIR --output "<nieuwe 
 python -m http.server --directory "<previewmap>" 8000
 ```
 
-`publish_mirror.py --snapshot-archive static_snapshot.zip --output "<nieuwe lege uitvoermap>"` assembleert hetzelfde JSON-only snapshotarchief als de workflow. Gebruik voor een NAS-datastore geen handmatige publicatie naar Pages als vervanging voor de acceptatie- en cutoverstappen in de plannen.
+`publish_mirror.py --snapshot-archive static_snapshot.zip --output "<nieuwe lege uitvoermap>"` assembleert hetzelfde JSON-only snapshotarchief als de workflow. Publiceer echte data altijd vanuit de beheer-app.
 
 GitHub Pages wordt gedeployed door `.github/workflows/deploy-pages.yml`. Na een push naar `main` die `docs/` wijzigt, of na een geslaagde `publish-mirror.yml`-run, is de publieke projectsite beschikbaar op `https://nubrodr.github.io/manillen/`. De workflow heeft een aparte `build`-job (artifact uploaden) en `deploy`-job: in één job vond `deploy-pages` de net geüploade artifact soms niet ("No artifacts named github-pages were found"). De Pages-bron is **GitHub Actions**; de ingebouwde GitHub-workflow `pages-build-deployment` (bron "Deploy from a branch") draait sinds september 2026 niet meer en is niet nodig.
 
-Let op: `publish-mirror.yml` vervangt `docs/` door de statische site en is daarmee feitelijk de productiecutover. Zonder een door de NAS geüpload `static_snapshot.zip` op de doelbranch faalt de stap "Assemble static mirror" bewust; start deze workflow dus niet handmatig vóór de goedgekeurde cutover.
+`publish-mirror.yml` vervangt `docs/` door de publieke site gebouwd uit het laatst door de NAS geüploade `static_snapshot.zip`; handmatig starten publiceert die snapshot dus opnieuw. De bestandsnaam van de workflow blijft `publish-mirror.yml`, omdat de NAS hem via `GITHUB_WORKFLOW` aanroept.
 
-Lokaal testen kan met:
+De beheer-app lokaal uitproberen zonder echte data kan met een kopie van de publieke momentopname (publiceren werkt dan niet, omdat er geen token is):
 
 ```powershell
-shiny run mirror_app/app.py
+Copy-Item -Recurse preview_data "<tijdelijke map>"
+$env:MANILLEN_DATA_DIR = "<tijdelijke map>"
+$env:GITHUB_REPOSITORY = "NubroDR/manillen"   # alleen voor de publicatiestatus
+shiny run app.py
 ```
 
 ## Databestanden

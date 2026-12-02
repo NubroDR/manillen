@@ -1,4 +1,4 @@
-"""Build a static mirror from a local datastore or a derived snapshot archive."""
+"""Build the public site from a local datastore or a derived snapshot archive."""
 
 import argparse
 from pathlib import Path
@@ -9,7 +9,7 @@ from data_paths import DATA_DIR
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="Build the read-only Manillen static mirror."
+        description="Build the Manillen public site."
     )
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--data-dir", type=Path)
@@ -25,7 +25,7 @@ def main(argv=None):
         manifest = build_site_from_archive(args.snapshot_archive, args.output)
     else:
         manifest = build_site(args.data_dir or DATA_DIR, args.output)
-    print(f"Statische mirror gebouwd; buildId={manifest['buildId']}")
+    print(f"Publieke site gebouwd; buildId={manifest['buildId']}")
     return 0
 
 

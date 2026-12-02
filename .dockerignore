@@ -18,7 +18,10 @@ data/hall_of_fame_check.csv
 .vscode
 legacy
 docs
-mirror_app/data
+preview_data
+site
+manillen-preview
+plans
 data/Scorebladen/*.xlsx
 Scorebladen
 *.log

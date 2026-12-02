@@ -1,4 +1,4 @@
-"""Trigger the repository's GitHub Actions mirror workflow."""
+"""Upload the derived snapshot and trigger the public-site workflow on GitHub."""
 
 import base64
 import io
@@ -100,7 +100,7 @@ def _upload_snapshot_archive(data_dir, token, repository, reference):
     )
     _, existing = _request_json(get_request, allow_not_found=True)
     payload = {
-        "message": f"Update public mirror snapshot {manifest['buildId']}",
+        "message": f"Update public site snapshot {manifest['buildId']}",
         "content": base64.b64encode(archive_bytes).decode("ascii"),
         "branch": reference,
     }

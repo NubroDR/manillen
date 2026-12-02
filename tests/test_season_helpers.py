@@ -5,13 +5,13 @@ from pathlib import Path
 import pytest
 
 from manillen_functions import save_pairings_history
-from mirror_app.data_helpers import (
+from manillen_core.data_helpers import (
     DEFAULT_SEASON,
     load_pairing_locations,
     load_pairing_records,
 )
-from mirror_app.score_helpers import compute_standings
-from mirror_app.season_helpers import (
+from manillen_core.score_helpers import compute_standings
+from manillen_core.season_helpers import (
     MIN_GAMES_FOR_AWARD,
     append_season_and_close_current,
     compute_closed_season_awards,

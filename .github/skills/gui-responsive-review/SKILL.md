@@ -13,7 +13,7 @@ Review the repository's web interfaces as a senior GUI reviewer. Find visual or 
 
 1. **Establish scope and current behavior**
    - Read the repository `README.md` and relevant project instructions before testing.
-   - Identify the target app, routes/tabs, source styles, and existing UI tests. In this repository, distinguish the writable Shiny app from the public read-only mirror.
+   - Identify the target app, routes/tabs, source styles, and existing UI tests. In this repository, distinguish the beheer-app (writable Shiny app) from the public site.
    - Inspect the relevant source and existing patterns before judging an element inconsistent.
    - Treat `data/` as persistent user data. Use fixture or temporary data for tests; do not write to production data.
 
@@ -26,7 +26,7 @@ Review the repository's web interfaces as a senior GUI reviewer. Find visual or 
 3. **Review consistency**
    - Compare typography, spacing, colors, borders, control sizes, headings, navigation, active/disabled states, table/card patterns, and terminology across relevant views.
    - Check whether interactive elements look and behave consistently, and whether related data is presented with the same hierarchy and formatting.
-   - Separate intentional differences between the writable app and public mirror from accidental inconsistencies.
+   - Separate intentional differences between the beheer-app and the public site from accidental inconsistencies.
 
 4. **Exercise responsive layouts**
    - Test at minimum 360 px, 375 px, 390 px, and 768 px viewport widths, plus a desktop width. Include a narrow landscape viewport when relevant.
