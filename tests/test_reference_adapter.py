@@ -706,6 +706,16 @@ def test_active_id_app_tab_markup_displays_names_without_reference_ids(tmp_path)
     combined_markup = "\n".join(views.values())
     assert not re.search(r"\b(?:plr|loc)_[a-z0-9]{5}\b", combined_markup, re.I)
     assert all(name in combined_markup for name in ("An", "Bruno", "José", "Fred", "Gent"))
+    # F7-06/F7-08: mobile score entry markup with numeric keypad, team names
+    # as field labels, saved status per table and a progress summary.
+    score_entry = views["score_entry"]
+    assert 'inputmode="numeric"' in score_entry
+    assert 'for="score_t1_g1_team1"' in score_entry
+    assert "Opgeslagen 1/3" in score_entry
+    assert "0 van 1 tafels volledig opgeslagen." in score_entry
+    assert 'href="#score-table-1"' in score_entry
+    assert "score-game-message" in score_entry
+    assert "shiny-input-container" not in score_entry
 
 
 def test_offline_player_rename_preserves_id_history_excel_and_old_profile_url(

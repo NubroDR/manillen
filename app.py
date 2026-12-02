@@ -68,6 +68,7 @@ RESERVE_ASSIGNMENTS_FILE = data_path("reserve_assignments.csv", DATA_DIR)
 if ACTIVE_DATA_DIR == DATA_DIR:
     ensure_season_data(DATA_DIR)
 APP_CSS = (BASE_DIR / "www" / "manillen.css").read_text(encoding="utf-8")
+SCORE_ENTRY_JS = (BASE_DIR / "www" / "score_entry.js").read_text(encoding="utf-8")
 
 
 def _history_dates(season=None):
@@ -302,26 +303,92 @@ def _score_entry_tables(play_date):
         return ui.div("Geen tafels gevonden voor deze speeldag.", class_="empty-state")
 
     sections = []
+    chips = []
+    complete_tables = 0
     for table_text, table_players in history:
         table = int(table_text)
         games = []
+        saved_games = 0
         for game, (team1, team2) in enumerate(get_matchups_for_table(table_players), start=1):
             row = existing.get((table, game), {})
-            display_team1 = [resolve_reserve_name(player, reserve_names) for player in team1]
-            display_team2 = [resolve_reserve_name(player, reserve_names) for player in team2]
+            if row.get("Team1Score") is not None and row.get("Team2Score") is not None:
+                saved_games += 1
+            sides = []
+            for team_key, team in (("team1", team1), ("team2", team2)):
+                names = " + ".join(resolve_reserve_name(player, reserve_names) for player in team)
+                sides.append(_score_input(
+                    _score_input_id(table, game, team_key), names, row.get(f"{team_key.title()}Score")
+                ))
             games.append(
                 ui.div(
                     ui.div(f"Spel {game}", class_="score-game-title"),
-                    ui.div(" + ".join(html.escape(name) for name in display_team1), class_="score-team"),
-                    ui.input_numeric(_score_input_id(table, game, "team1"), "Team 1", value=row.get("Team1Score")),
-                    ui.div("vs", class_="score-vs"),
-                    ui.input_numeric(_score_input_id(table, game, "team2"), "Team 2", value=row.get("Team2Score")),
-                    ui.div(" + ".join(html.escape(name) for name in display_team2), class_="score-team"),
+                    *sides,
+                    ui.div(class_="score-game-message", aria_live="polite"),
                     class_="score-game",
+                    data_game=str(game),
                 )
             )
-        sections.append(ui.div(ui.h3(f"Tafel {table}"), ui.div(*games), class_="score-table-card"))
-    return ui.div(*sections, class_="score-tables")
+        is_complete = saved_games == len(games)
+        complete_tables += is_complete
+        status = f"{saved_games}/{len(games)}"
+        chips.append(ui.tags.a(
+            f"Tafel {table} · {status}",
+            href=f"#score-table-{table}",
+            class_="score-table-chip" + (" is-complete" if is_complete else ""),
+            data_table=str(table),
+        ))
+        sections.append(ui.div(
+            ui.div(
+                ui.h3(f"Tafel {table}"),
+                ui.span(f"Opgeslagen {status}", class_="score-table-status" + (" is-complete" if is_complete else "")),
+                ui.span("Niet opgeslagen", class_="score-table-dirty", hidden=True),
+                class_="score-table-header",
+            ),
+            ui.div(*games, class_="score-games"),
+            class_="score-table-card",
+            id=f"score-table-{table}",
+            data_table=str(table),
+        ))
+    summary = ui.div(
+        ui.p(
+            f"{complete_tables} van {len(sections)} tafels volledig opgeslagen.",
+            class_="score-progress",
+        ),
+        ui.tags.nav(*chips, class_="score-table-chips", aria_label="Tafels"),
+        ui.p(
+            "Niet-opgeslagen scores van dit toestel zijn teruggezet. Vergeet niet op te slaan.",
+            class_="status score-draft-notice",
+            hidden=True,
+        ),
+        class_="score-summary",
+    )
+    return ui.div(summary, ui.div(*sections, class_="score-tables"), class_="score-entry")
+
+
+def _score_input(input_id, names, value):
+    """A large numeric score field with the team names as its label.
+
+    A plain ``input[type=number]`` is bound by Shiny's number input binding;
+    ``inputmode`` gives phones the numeric keypad.
+    """
+    attributes = {
+        "id": input_id,
+        "type": "number",
+        "class_": "form-control score-input",
+        "inputmode": "numeric",
+        "pattern": "[0-9]*",
+        "min": "0",
+        "step": "1",
+        "enterkeyhint": "next",
+        "autocomplete": "off",
+    }
+    if value is not None:
+        attributes["value"] = str(value)
+    return ui.div(
+        ui.tags.label(names, for_=input_id, class_="score-team"),
+        ui.tags.input(**attributes),
+        class_="score-side",
+    )
 
 
 def _standings_table(play_date=None, season=None):
@@ -629,14 +696,27 @@ app_ui = ui.page_fluid(
                 ui.h2("Scores invoeren"),
                 ui.input_select("score_entry_date", "Speeldag", history_choices or {"": "Geen historiek beschikbaar"}),
                 ui.output_ui("score_entry_tables"),
-                ui.input_action_button(
-                    "save_scores",
-                    "Wijzigingen opslaan",
-                    class_="btn-success score-save-button",
+                ui.div(
+                    ui.p("", class_="score-unsaved-summary", aria_live="polite"),
+                    ui.output_ui("score_entry_status"),
+                    ui.output_ui("score_publish_status"),
+                    ui.div(
+                        ui.input_action_button(
+                            "save_scores",
+                            "Opslaan",
+                            class_="btn-success score-save-button",
+                        ),
+                        ui.input_action_button(
+                            "save_and_publish",
+                            "Opslaan en publiceren",
+                            class_="btn-primary score-save-button",
+                        ),
+                        class_="score-action-buttons",
+                    ),
+                    class_="score-actions",
                 ),
-                ui.output_ui("score_validation"),
-                ui.output_ui("score_entry_status"),
-                class_="panel",
+                ui.tags.script(SCORE_ENTRY_JS),
+                class_="panel score-panel",
             ),
         ),
         ui.nav_panel(
@@ -1027,20 +1107,24 @@ def server(input: Inputs, output: Outputs, session: Session):
         kind, text = message
         return ui.div(text, class_=f"status {'error-status' if kind == 'error' else ''}")
 
-    @reactive.effect
-    @reactive.event(input.publish_mirror)
-    async def publish_mirror():
+    async def run_publication():
+        """Start the GitHub publication; return True when it was started."""
         if publish_running():
-            return
+            return False
         publish_running.set(True)
         publish_message.set(("running", "Publiceren..."))
         ui.update_action_button("publish_mirror", label="Publiceren...", disabled=True)
+        ui.update_action_button("save_and_publish", disabled=True)
         try:
             play_date = input.score_date()
-            if play_date:
+            # Reserve names typed on the Scorebladen tab are saved first. Their
+            # inputs only exist once that tab has rendered; without them the
+            # stored names stay as they are (an empty dict would erase them).
+            assignments = rendered_reserve_assignments(play_date) if play_date else None
+            if assignments is not None:
                 save_reserve_assignments(
                     play_date,
-                    current_reserve_assignments(play_date),
+                    assignments,
                     RESERVE_ASSIGNMENTS_FILE,
                 )
             await asyncio.to_thread(trigger_mirror_workflow, DATA_DIR)
@@ -1048,6 +1132,7 @@ def server(input: Inputs, output: Outputs, session: Session):
                 "success",
                 "Publicatie gestart. GitHub Actions verwerkt de update.",
             ))
+            return True
         except GitHubPublishError as error:
             publish_message.set(("error", str(error)))
         except Exception:
@@ -1058,6 +1143,21 @@ def server(input: Inputs, output: Outputs, session: Session):
         finally:
             publish_running.set(False)
             ui.update_action_button("publish_mirror", label="Publiceer data", disabled=False)
+            ui.update_action_button("save_and_publish", disabled=False)
+        return False
+
+    @reactive.effect
+    @reactive.event(input.publish_mirror)
+    async def publish_mirror():
+        await run_publication()
+
+    @render.ui
+    def score_publish_status():
+        message = publish_message()
+        if not message:
+            return ui.HTML("")
+        kind, text = message
+        return ui.div(text, class_=f"status {'error-status' if kind == 'error' else ''}")
 
     @render.ui
     def pairings():
@@ -1070,38 +1170,18 @@ def server(input: Inputs, output: Outputs, session: Session):
         score_refresh()
         return _score_entry_tables(input.score_entry_date())
 
-    @render.ui
-    def score_validation():
-        history_refresh()
-        warnings = []
-        for table_text, _ in _read_history().get(input.score_entry_date(), []):
-            table = int(table_text)
-            for game in range(1, 4):
-                team1 = getattr(input, _score_input_id(table, game, "team1"))()
-                team2 = getattr(input, _score_input_id(table, game, "team2"))()
-                if team1 is not None and team2 is not None and team1 == team2:
-                    warnings.append(
-                        f"Tafel {table}, spel {game}: gelijke scores zijn niet toegestaan."
-                    )
-                elif (
-                    team1 is not None
-                    and team2 is not None
-                    and team1 < 101
-                    and team2 < 101
-                ):
-                    warnings.append(f"Tafel {table}, spel {game}: geen van beide scores is 101 of hoger.")
-        if not warnings:
-            return ui.HTML("")
-        return ui.div(*warnings, class_="score-warning")
+    def save_entered_scores():
+        """Save every complete game of the chosen playday; return True on success.
 
-    @reactive.effect
-    @reactive.event(input.save_scores)
-    def save_scores_handler():
+        The same rules as before apply: games with an empty side are skipped,
+        scores must be non-negative whole numbers and may not be equal. The
+        browser shows these rules per game while typing (www/score_entry.js).
+        """
         history_refresh()
         play_date = input.score_entry_date()
         if not play_date:
             score_message.set(("warning", "Selecteer eerst een speeldag."))
-            return
+            return False
         complete_games = []
         incomplete_games = 0
         for table_text, table_players in _read_history().get(play_date, []):
@@ -1124,13 +1204,13 @@ def server(input: Inputs, output: Outputs, session: Session):
                         "error",
                         f"Tafel {table}, spel {game}: scores moeten niet-negatieve gehele getallen zijn.",
                     ))
-                    return
+                    return False
                 if team1_score == team2_score:
                     score_message.set((
                         "error",
                         f"Tafel {table}, spel {game}: gelijke scores zijn niet toegestaan.",
                     ))
-                    return
+                    return False
                 complete_games.append({
                     "table": table,
                     "game": game,
@@ -1145,12 +1225,12 @@ def server(input: Inputs, output: Outputs, session: Session):
                 "warning",
                 "Er zijn geen volledige spellen om op te slaan. Vul beide scores per spel in.",
             ))
-            return
+            return False
         try:
             save_game_scores(play_date, complete_games, str(SCORES_FILE))
         except (OSError, ValueError) as error:
             score_message.set(("error", f"Scores opslaan mislukt: {error}"))
-            return
+            return False
         score_refresh.set(score_refresh() + 1)
         if incomplete_games:
             saved_label = "spel" if len(complete_games) == 1 else "spellen"
@@ -1162,6 +1242,20 @@ def server(input: Inputs, output: Outputs, session: Session):
             ))
         else:
             score_message.set(("success", "Alle scores zijn opgeslagen."))
+        return True
+
+    @reactive.effect
+    @reactive.event(input.save_scores)
+    def save_scores_handler():
+        save_entered_scores()
+
+    @reactive.effect
+    @reactive.event(input.save_and_publish)
+    async def save_and_publish_handler():
+        # Publishing only starts after a successful save; a failed publication
+        # leaves the saved scores in place.
+        if save_entered_scores():
+            await run_publication()
 
     @render.ui
     def score_entry_status():
@@ -1243,6 +1337,13 @@ def server(input: Inputs, output: Outputs, session: Session):
             if value and value.strip():
                 assignments[f"Reserve {slot_number}"] = value.strip()
         return assignments
+
+    def rendered_reserve_assignments(play_date):
+        """Reserve names from the Scorebladen inputs, or None when not rendered."""
+        count = required_reserve_count(play_date, str(HISTORY_FILE))
+        if any(f"reserve{slot}" not in input for slot in range(1, count + 1)):
+            return None
+        return current_reserve_assignments(play_date)
 
     def reserve_count_for_date(play_date):
         return required_reserve_count(play_date, str(HISTORY_FILE)) if play_date else 0

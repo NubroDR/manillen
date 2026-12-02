@@ -4,6 +4,15 @@
 
 **Basisregel voor alle tests:** gebruik uitsluitend tijdelijke testdata (`MANILLEN_DATA_DIR`); de echte `data/` blijft ongewijzigd.
 
+### Fase 7A scores invoeren op gsm (2026-12-02)
+
+- **Gebouwd:** score-invoer met kaart per tafel, teamnamen als label bij een groot cijferveld (`inputmode="numeric"`, 20 px, 96×48 px), Enter naar het volgende veld, status *Opgeslagen x/3* per tafel, tafelknoppen (44 px) met voortgang *x van y tafels volledig opgeslagen*, controles per spel tijdens het typen (`www/score_entry.js`), concepten per speeldag in `localStorage`, markering en teller van niet-opgeslagen tafels, en een vaste actiebalk met **Opslaan** en **Opslaan en publiceren**. De aparte serverlijst met waarschuwingen onderaan is vervangen door de meldingen per spel; de opslagregels op de server zijn ongewijzigd.
+- **Ontwerpkeuze:** alle tafels onder elkaar met springknoppen in plaats van één tafel tegelijk, en één opslagactie voor alle volledige spellen in plaats van per tafel. Omdat concepten per speeldag in de browser blijven, gaat bij wisselen van tafel of datum niets verloren; een aparte waarschuwing (F7-10) is daardoor niet nodig. Op desktop staan de tafels in twee kolommen.
+- **Bestaande fout gevonden en opgelost:** publiceren las de reservevelden van **Scorebladen**, die pas bestaan nadat dat tabblad is geopend; zonder die velden faalde publiceren met "onverwachte fout" (ook bij de oude knop). Nu worden reservenamen alleen bewaard wanneer de velden bestaan, zodat bewaarde namen nooit door een lege lijst worden gewist.
+- **Browser (lokale NAS-app op een kopie van de publieke snapshot in de scratchpad, met een extra lege testspeeldag; echte `data/` niet gebruikt):** F7-06 op 360/375/390/768/1280 px zonder overflow, actiebalk steeds in beeld, invoer 20 px, tikdoelen ≥ 44 px; F7-07 meldingen voor gelijke score en geen 101; F7-08 voortgang 0 → 1 van 4 tafels; F7-09 na herladen staan concepten terug met melding, na opslaan blijven alleen onvolledige spellen als concept; opslaan schreef alleen de volledige spellen naar de CSV; F7-11 zonder GitHub-configuratie: scores opgeslagen en melding "niet geconfigureerd". Geen JavaScriptfouten.
+- **Tests:** markup-asserts in `tests/test_reference_adapter.py` en `tests/test_score_entry_assets.py`; volledige suite `127 passed, 1 skipped`.
+- **Open:** controle op een echte gsm via VPN (gebruiker), daarna 7B na cutover en Fase 6.
+
 ### Lighthouse-meting en layout shift (2026-12-02)
 
 - **Beslissing gebruiker:** budget F0-11 akkoord; MOB-15 (rotatie) en MOB-16 (zoom 200%) zijn nice-to-have en worden overgeslagen.
