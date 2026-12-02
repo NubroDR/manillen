@@ -916,6 +916,10 @@ def test_profile_view_has_positive_tone_and_safe_zero_game_rate():
     # F5-11: win percentage is derived from counts and never divides by zero.
     assert 'const notavailable = "niet beschikbaar"' in app
     assert "games > 0 ?" in app
+    # F5-01: Scores teams, Parenhistoriek and season awards get profile actions.
+    assert "wrapper.append(playernamewithaction(name, classname))" in app
+    assert 'playeractioncell("speler 1", row.player1)' in app
+    assert 'awardcell("🥇 goud", season.awards.gold' in app
     # F5-21: ranking chart is inline SVG with a table alternative.
     assert 'role: "img"' in app
     assert '"toon als tabel"' in app

@@ -4,6 +4,12 @@
 
 **Basisregel voor alle tests:** gebruik uitsluitend tijdelijke testdata (`MANILLEN_DATA_DIR`); de echte `data/` blijft ongewijzigd.
 
+### Voortgang Fase 5 profiellinks overal (2026-12-02)
+
+- **F5-01:** Scores-teams, Parenhistoriek en de awardnamen in Seizoenen hebben nu dezelfde inline profielknop als Speeldagen; Tussenstand, Hall of Fame en profielpartners hadden al een profielkolom. Reserveplaatsen en `*`-reserves krijgen geen knop (F5-03).
+- **Browser (lokaal, publieke snapshot):** alle zes routes op 360/375/390/768/1280 px: 371 profielknoppen op 390 px, alle linkdoelen bestaan als profielbestand (geen dode links), tikzone ≥ 44×44 px, geen overflow of consolefouten.
+- F5-02 (aparte **Open profiel**-knop bij filters) is niet van toepassing: de filters zijn vrije zoekvelden; namen in de resultaten hebben zelf een profielknop.
+
 ### Voortgang Fase 2 tafelrangschikking (2026-12-02)
 
 - **Geautomatiseerd geslaagd (`tests/test_table_ranking.py`):** F2-02 t/m F2-09, F2-11 t/m F2-13 en F2-10 op functieniveau. De snapshot-schematest dekt F2-06.

@@ -126,6 +126,30 @@ function playerCell(label, value, className = "", icon = "") {
   return node;
 }
 
+function playerActionCell(label, value) {
+  const node = element("td");
+  node.dataset.label = label;
+  node.append(playerNameWithAction(value));
+  return node;
+}
+
+function awardCell(label, value, className) {
+  const node = element("td", undefined, className);
+  node.dataset.label = label;
+  const names = String(value || "").split("|").map((part) => part.trim()).filter(Boolean);
+  if (!names.length) {
+    node.textContent = "—";
+    return node;
+  }
+  const wrapper = element("span", undefined, "team-players");
+  for (const [index, name] of names.entries()) {
+    if (index > 0) wrapper.append(document.createTextNode(", "));
+    wrapper.append(playerNameWithAction(name));
+  }
+  node.append(wrapper);
+  return node;
+}
+
 function teamPlayersDisplay(value, className = "player-name-label") {
   const names = String(value || "").split("|").map((part) => part.trim()).filter(Boolean);
   if (!names.length) return element("span", "—", className + " is-placeholder");
@@ -133,7 +157,7 @@ function teamPlayersDisplay(value, className = "player-name-label") {
   wrapper.className = "team-players";
   for (const [index, name] of names.entries()) {
     if (index > 0) wrapper.append(document.createTextNode(" + "));
-    wrapper.append(playerLabel(name, className));
+    wrapper.append(playerNameWithAction(name, className));
   }
   return wrapper;
 }
@@ -650,8 +674,8 @@ function pairingsTable(playerQuery) {
   return table(
     ["Speler 1", "Speler 2", "Samen gespeeld"],
     rows.map((row) => [
-      playerCell("Speler 1", row.player1),
-      playerCell("Speler 2", row.player2),
+      playerActionCell("Speler 1", row.player1),
+      playerActionCell("Speler 2", row.player2),
       cell("Samen gespeeld", row.count, "numeric"),
     ]),
     "data-table",
@@ -684,10 +708,10 @@ function seasonsView(seasonData) {
         cell("Seizoen", `S${item?.seasonNumber ?? season.seasonNumber}`),
         cell("Label", season.season),
         cell("Pool", item?.poolSize ?? season.poolSize, "numeric"),
-        cell("🥇 Goud", season.awards.Gold || "—", "rank-gold"),
-        cell("🥈 Zilver", season.awards.Silver || "—", "rank-silver"),
-        cell("🥉 Brons", season.awards.Bronze || "—", "rank-bronze"),
-        cell("🏮 Rode lantaarn", season.awards.RedLantern || "—", "rank-lantern"),
+        awardCell("🥇 Goud", season.awards.Gold, "rank-gold"),
+        awardCell("🥈 Zilver", season.awards.Silver, "rank-silver"),
+        awardCell("🥉 Brons", season.awards.Bronze, "rank-bronze"),
+        awardCell("🏮 Rode lantaarn", season.awards.RedLantern, "rank-lantern"),
         playdayCell,
       ];
     });
