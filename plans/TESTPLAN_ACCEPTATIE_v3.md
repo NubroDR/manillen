@@ -9,6 +9,7 @@
 - **Gebruikersfeedback op preview:** de profielknopjes in Hall of Fame, Scores en Parenhistoriek waren te druk en niet consistent uitgelijnd (knopjes direct achter namen van wisselende lengte; tot vier per rij in Scores; aparte Profiel-kolom in Hall of Fame/Tussenstand).
 - **Besluit gebruiker:** overal de naam zelf als link, ook in Speeldagen; geen icoontjes of Profiel-kolommen meer. De link mag niet opvallen: gewone tekstkleur zonder onderstreping, accentkleur bij hover/focus en tooltip "Ga naar profiel". Dit vervangt de icoonaanpak van 2026-12-01.
 - **Browser (lokaal, publieke snapshot):** zes routes plus profiel op 360/375/390/768/1280 px: 0 icoontjes, 0 onderstreepte links, geen dode links, tikzone ≥ 44×44 px via onzichtbaar `::after`, Speeldagen-rijen 40 px, geen overflow of consolefouten; hover-kleur en tooltip gecontroleerd.
+- **Preview:** commit `915e811`, Pages-run `46856418199` geslaagd. Live op 360 en 1280 px: geen icoontjes of Profiel-kolommen op Hall of Fame, Scores, Parenhistoriek, Speeldagen en Tussenstand; geen overflow; klik op een naam opent het profiel zonder fouten.
 
 ### Voortgang Fase 5 profiellinks overal (2026-12-02)
 
