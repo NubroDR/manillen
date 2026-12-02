@@ -4,6 +4,12 @@
 
 **Basisregel voor alle tests:** gebruik uitsluitend tijdelijke testdata (`MANILLEN_DATA_DIR`); de echte `data/` blijft ongewijzigd.
 
+### GUI-review profiellinks (2026-12-02)
+
+- **Gebruikersfeedback op preview:** de profielknopjes in Hall of Fame, Scores en Parenhistoriek waren te druk en niet consistent uitgelijnd (knopjes direct achter namen van wisselende lengte; tot vier per rij in Scores; aparte Profiel-kolom in Hall of Fame/Tussenstand).
+- **Besluit gebruiker:** overal de naam zelf als link, ook in Speeldagen; geen icoontjes of Profiel-kolommen meer. De link mag niet opvallen: gewone tekstkleur zonder onderstreping, accentkleur bij hover/focus en tooltip "Ga naar profiel". Dit vervangt de icoonaanpak van 2026-12-01.
+- **Browser (lokaal, publieke snapshot):** zes routes plus profiel op 360/375/390/768/1280 px: 0 icoontjes, 0 onderstreepte links, geen dode links, tikzone ≥ 44×44 px via onzichtbaar `::after`, Speeldagen-rijen 40 px, geen overflow of consolefouten; hover-kleur en tooltip gecontroleerd.
+
 ### Voortgang Fase 5 profiellinks overal (2026-12-02)
 
 - **F5-01:** Scores-teams, Parenhistoriek en de awardnamen in Seizoenen hebben nu dezelfde inline profielknop als Speeldagen; Tussenstand, Hall of Fame en profielpartners hadden al een profielkolom. Reserveplaatsen en `*`-reserves krijgen geen knop (F5-03).

@@ -49,7 +49,7 @@ Kortom: als een wijziging "groot" is, dan is een README-update verplicht. Als ee
 - Alle ingevulde scores voor een speeldag met één knop opslaan; onvolledige spellen worden overgeslagen met een melding.
 - Een tussenstand en speeldaggeschiedenis bekijken met een seizoensfilter.
 - Historische seizoenen en de Hall of Fame bekijken.
-- Doorklikbare spelersnavigatie in de statische mirror, ook vanuit de Hall of Fame, met compacte profielpagina's, seizoensresultaten en geregistreerde speeldagen met locaties; reserveplaatsen krijgen geen profielknop.
+- Doorklikbare spelersnavigatie in de statische mirror: op elke pagina is de spelersnaam zelf de link naar het profiel. De naam oogt als gewone tekst (geen blauw, geen onderstreping), kleurt bij hover/focus in de accentkleur met tooltip "Ga naar profiel" en heeft een tikzone van 44×44 px. Reserveplaatsen en ingevulde reserves (`*`) zijn geen link. Profielpagina's tonen seizoensresultaten en geregistreerde speeldagen met locaties.
 - Spelersprofielen tonen aantal speeldagen, W-L, winstpercentage ("niet beschikbaar" bij 0 spellen), saldo, 3-0-tafels, Hall-of-Fame-prijzen, plaats per seizoen, rankingverloop (inline SVG met tabel), recente vorm over de laatste vijf speeldagen en een partneroverzicht. Alles wordt in Python berekend (`manillen_core/profile_helpers.py`); spellen als ingevulde reserve tellen niet mee voor het eigen profiel.
 - Een alleen-lezen mirror publiceren naar GitHub Pages (de productie gebruikt nog Shinylive; de statische versie staat op de aparte preview).
 

@@ -60,58 +60,29 @@ function playerSlug(name) {
     .replace(/^-+|-+$/g, "") || "speler";
 }
 
-function profileAction(name, className = "player-profile-action") {
-  const display = String(name || "").trim();
-  if (!display || display.endsWith("*") || /^Reserve\s+\d+$/i.test(display)) {
-    return element("span", "", className + " is-hidden");
-  }
-  const link = element("a", undefined, className);
-  const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  icon.setAttribute("viewBox", "0 0 24 24");
-  icon.setAttribute("aria-hidden", "true");
-  icon.setAttribute("focusable", "false");
-  const head = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-  head.setAttribute("cx", "12");
-  head.setAttribute("cy", "8");
-  head.setAttribute("r", "3.25");
-  const shoulders = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  shoulders.setAttribute("d", "M5.5 20a6.5 6.5 0 0 1 13 0");
-  icon.append(head, shoulders);
-  link.append(icon);
-  const slug = playerSlug(display);
-  const profileRoute = playerRoutes[slug] || slug;
-  link.href = `#/speler/${encodeURIComponent(profileRoute)}`;
-  link.setAttribute("aria-label", `Open profiel van ${display}`);
-  link.title = `Open profiel van ${display}`;
-  return link;
+function profileHref(name) {
+  const slug = playerSlug(name);
+  return `#/speler/${encodeURIComponent(playerRoutes[slug] || slug)}`;
 }
 
+function hasProfile(name) {
+  return !name.endsWith("*") && !/^Reserve\s+\d+$/i.test(name);
+}
+
+// A player's name links to their profile; reserve slots and assigned
+// reserves (Name*) stay plain text because they have no own profile here.
 function playerLabel(name, className = "player-name-label") {
   const display = String(name || "").trim();
   if (!display) return element("span", "—", className + " is-placeholder");
-  const label = element("span", display, className);
-  if (/^Reserve\s+\d+$/i.test(display)) label.classList.add("is-placeholder");
-  return label;
-}
-
-function playerNameWithAction(name, className = "player-name-label") {
-  const display = String(name || "").trim();
-  if (!display) return element("span", "—", className + " is-placeholder");
-  const wrapper = element("span", undefined, "player-name-row");
-  wrapper.append(playerLabel(display, className));
-  const action = profileAction(display);
-  if (!action.classList.contains("is-hidden")) wrapper.append(action);
-  return wrapper;
-}
-
-function profileCell(name, className = "player-profile-cell") {
-  const cellNode = element("td", undefined, className);
-  cellNode.dataset.label = "Profiel";
-  const action = profileAction(name);
-  if (!action.classList.contains("is-hidden")) {
-    cellNode.append(action);
+  if (!hasProfile(display)) {
+    const label = element("span", display, className);
+    if (/^Reserve\s+\d+$/i.test(display)) label.classList.add("is-placeholder");
+    return label;
   }
-  return cellNode;
+  const link = element("a", display, `${className} player-link`);
+  link.href = profileHref(display);
+  link.title = "Ga naar profiel";
+  return link;
 }
 
 function playerCell(label, value, className = "", icon = "") {
@@ -126,13 +97,6 @@ function playerCell(label, value, className = "", icon = "") {
   return node;
 }
 
-function playerActionCell(label, value) {
-  const node = element("td");
-  node.dataset.label = label;
-  node.append(playerNameWithAction(value));
-  return node;
-}
-
 function awardCell(label, value, className) {
   const node = element("td", undefined, className);
   node.dataset.label = label;
@@ -141,12 +105,10 @@ function awardCell(label, value, className) {
     node.textContent = "—";
     return node;
   }
-  const wrapper = element("span", undefined, "team-players");
   for (const [index, name] of names.entries()) {
-    if (index > 0) wrapper.append(document.createTextNode(", "));
-    wrapper.append(playerNameWithAction(name));
+    if (index > 0) node.append(document.createTextNode(", "));
+    node.append(playerLabel(name));
   }
-  node.append(wrapper);
   return node;
 }
 
@@ -157,7 +119,7 @@ function teamPlayersDisplay(value, className = "player-name-label") {
   wrapper.className = "team-players";
   for (const [index, name] of names.entries()) {
     if (index > 0) wrapper.append(document.createTextNode(" + "));
-    wrapper.append(playerNameWithAction(name, className));
+    wrapper.append(playerLabel(name, className));
   }
   return wrapper;
 }
@@ -472,7 +434,6 @@ function standingsView(data, route, params) {
   const bodyRows = rows.map((row, index) => [
     cell("#", index + 1, "numeric"),
     playerCell("Speler", row.player, "", medalEmojis[index] || (index === lastActiveIndex ? "🏮" : "")),
-    profileCell(row.player),
     cell("Gewonnen", row.wins, "numeric"),
     cell("Gespeeld", row.gamesPlayed, "numeric"),
     cell("Voor", row.pointsFor, "numeric"),
@@ -484,11 +445,11 @@ function standingsView(data, route, params) {
   ));
   const root = element("div");
   root.append(table(
-    ["#", "Speler", "Profiel", "Gewonnen", "Gespeeld", "Voor", "Tegen", "Saldo"],
+    ["#", "Speler", "Gewonnen", "Gespeeld", "Voor", "Tegen", "Saldo"],
     bodyRows,
     "data-table",
     rowClasses,
-    ["numeric", "", "player-profile-cell", "numeric", "numeric", "numeric", "numeric", "numeric"],
+    ["numeric", "", "numeric", "numeric", "numeric", "numeric", "numeric"],
   ));
   root.append(element("p", "* = reservespeler.", "reserve-footnote"));
   return root;
@@ -531,7 +492,6 @@ function playdaysView(data, route, params) {
         for (const player of tableData.players) {
           const row = element("li", undefined, "player-result-row");
           row.append(playerLabel(player, "player-result-name"));
-          row.append(profileAction(player));
           names.append(row);
         }
         tableCard.append(names);
@@ -561,7 +521,6 @@ function playdaysView(data, route, params) {
         const result = element("strong", `${wins}-${losses}`, "player-result-record");
         result.setAttribute("aria-label", `${wins} gewonnen, ${losses} verloren`);
         row.append(result);
-        row.append(profileAction(player));
         names.append(row);
       }
       tableCard.append(names);
@@ -674,8 +633,8 @@ function pairingsTable(playerQuery) {
   return table(
     ["Speler 1", "Speler 2", "Samen gespeeld"],
     rows.map((row) => [
-      playerActionCell("Speler 1", row.player1),
-      playerActionCell("Speler 2", row.player2),
+      playerCell("Speler 1", row.player1),
+      playerCell("Speler 2", row.player2),
       cell("Samen gespeeld", row.count, "numeric"),
     ]),
     "data-table",
@@ -729,10 +688,9 @@ function hallOfFameView() {
   elements.controls.replaceChildren();
   if (!hallOfFame.length) return emptyState("Nog geen Hall of Fame-resultaten.");
   return table(
-    ["Speler", "Profiel", "🥇 Goud", "🥈 Zilver", "🥉 Brons", "🏮 Rode lantaarn"],
+    ["Speler", "🥇 Goud", "🥈 Zilver", "🥉 Brons", "🏮 Rode lantaarn"],
     hallOfFame.map((row) => [
       playerCell("Speler", row.Player),
-      profileCell(row.Player),
       cell("🥇 Goud", row.Gold, "numeric rank-gold"),
       cell("🥈 Zilver", row.Silver, "numeric rank-silver"),
       cell("🥉 Brons", row.Bronze, "numeric rank-bronze"),
@@ -740,7 +698,7 @@ function hallOfFameView() {
     ]),
     "data-table",
     [],
-    ["", "player-profile-cell", "numeric rank-gold", "numeric rank-silver", "numeric rank-bronze", "numeric rank-lantern"],
+    ["", "numeric rank-gold", "numeric rank-silver", "numeric rank-bronze", "numeric rank-lantern"],
   );
 }
 
@@ -891,17 +849,16 @@ function partnersSection(partners) {
   if (!partners.length) return null;
   const section = profileSection("Partners");
   section.append(table(
-    ["Partner", "Profiel", "Samen", "Gewonnen", "Winst %"],
+    ["Partner", "Samen", "Gewonnen", "Winst %"],
     partners.map((row) => [
       playerCell("Partner", row.partner),
-      profileCell(row.partner),
       cell("Samen", row.games, "numeric"),
       cell("Gewonnen", row.wins, "numeric"),
       cell("Winst %", winPercentage(row.wins, row.games), "numeric"),
     ]),
     "data-table",
     [],
-    ["", "player-profile-cell", "numeric", "numeric", "numeric"],
+    ["", "numeric", "numeric", "numeric"],
   ));
   if (partners.some((row) => row.partner.endsWith("*"))) {
     section.append(element("p", "* = reservespeler.", "reserve-footnote"));
