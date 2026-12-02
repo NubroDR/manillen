@@ -929,6 +929,9 @@ def test_profile_view_has_positive_tone_and_safe_zero_game_rate():
     # Filters of the previous route are cleared on a profile.
     profile_branch = app.split('if (route === "speler")', 1)[1].split("setcontent(playerprofileview", 1)[0]
     assert "elements.controls.replacechildren()" in profile_branch
+    # Legacy seasons without individual data are greyed out, not selectable.
+    assert "option.disabled = disabled" in app
+    assert "season.hasindividualdata !== false" in app
     # F5-21: ranking chart is inline SVG with a table alternative.
     assert 'role: "img"' in app
     assert '"toon als tabel"' in app

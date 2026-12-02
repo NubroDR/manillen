@@ -231,7 +231,22 @@ scheduleAmsterdamDateRefresh();
 
 function setContent(node) {
   elements.content.replaceChildren(node);
+  labelTableRegions();
   elements.content.setAttribute("aria-busy", "false");
+}
+
+// Several scrollable tables can share a page (profile): name each region after
+// the heading of its section so screen reader landmarks stay distinguishable.
+function labelTableRegions() {
+  const regions = elements.content.querySelectorAll(".table-scroll[role='region']");
+  if (regions.length < 2) return;
+  for (const region of regions) {
+    const block = region.closest("section, details, div:has(> h3), div:has(> h4)");
+    const heading = block?.querySelector(":scope > h3, :scope > h4, :scope > summary");
+    if (heading) {
+      region.setAttribute("aria-label", `${heading.textContent.trim()}, tabel, horizontaal verschuifbaar`);
+    }
+  }
 }
 
 function setLoading() {
@@ -309,9 +324,10 @@ function selectControl(label, name, options, selected, onChange) {
   field.append(element("span", label));
   const select = document.createElement("select");
   select.name = name;
-  for (const [value, text] of options) {
+  for (const [value, text, disabled = false] of options) {
     const option = element("option", text);
     option.value = value;
+    option.disabled = disabled;
     option.selected = value === selected;
     select.append(option);
   }
@@ -339,15 +355,25 @@ function seasonOptions(includeAll = true) {
   for (const season of [...manifest.seasons].sort(
     (left, right) => right.seasonNumber - left.seasonNumber,
   )) {
-    options.push([season.season, `S${season.seasonNumber} · ${season.season}`]);
+    // Legacy seasons only have final awards: shown greyed out, not selectable.
+    const available = hasSeasonData(season);
+    options.push([
+      season.season,
+      `S${season.seasonNumber} · ${season.season}${available ? "" : " (geen scores)"}`,
+      !available,
+    ]);
   }
   return options;
+}
+
+function hasSeasonData(season) {
+  return season.hasIndividualData !== false;
 }
 
 function chosenSeason(params, includeAll = true) {
   const selected = params.get("seizoen");
   return selected && ((includeAll && selected === "all") || manifest.seasons.some(
-    (season) => season.season === selected,
+    (season) => season.season === selected && hasSeasonData(season),
   ))
     ? selected
     : manifest.activeSeason;

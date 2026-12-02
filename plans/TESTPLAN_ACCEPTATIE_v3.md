@@ -4,6 +4,12 @@
 
 **Basisregel voor alle tests:** gebruik uitsluitend tijdelijke testdata (`MANILLEN_DATA_DIR`); de echte `data/` blijft ongewijzigd.
 
+### Oude seizoenen in filters en axe-controle MOB-09 (2026-12-02)
+
+- **Besluit gebruiker:** seizoenen zonder individuele data (S1–S10) blijven zichtbaar in de seizoenfilters van Tussenstand, Speeldagen en Scores, maar grijs met "(geen scores)" en niet kiesbaar. Een URL met zo'n seizoen valt terug op het actieve seizoen.
+- **MOB-09 (axe-core via `axe-playwright-python`, met akkoord geïnstalleerd in `.venv`):** 8 routes (incl. profiel en onbekende speler) op 360/390/768/1280 px in licht en donker thema. Eerste run: `aria-label` op `#view-controls` zonder rol (→ `role="group"`), logo-`aria-label` bevatte de zichtbare tekst niet (→ geen `aria-label`, verborgen tekst ", startpagina"), en scrolltabellen op een profiel hadden hetzelfde regiolabel (→ label naar de sectiekop). Na fixes: **0 bevindingen** (geen serious/critical/moderate). De eigen MOB-02..MOB-12-audit blijft schoon.
+- Volledige suite: `125 passed, 1 skipped`.
+
 ### Filters op profielpagina en echte toestellen (2026-12-02)
 
 - **Gebruikersfeedback:** op een profiel stonden nog de seizoen- en speeldagfilters van de vorige pagina; ze deden niets (speeldag kiezen ging terug naar Tussenstand) en boden ook oude seizoenen zonder individuele data aan.
