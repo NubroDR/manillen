@@ -12,6 +12,7 @@
 - **Niet van toepassing:** geen `aria-current` op een profielroute, omdat profielen geen navigatietab hebben.
 - **Open:** MOB-09 (axe-core) en Lighthouse vereisen extra tooling (Node.js/axe); niet uitgevoerd zonder akkoord. MOB-15/16 (rotatie, zoom 200%) en H-01..H-07 op echte toestellen staan nog open.
 - Volledige suite: `125 passed, 1 skipped`.
+- **Preview:** Pages-run `46858253728` geslaagd; live op 360 en 1280 px: nieuwe kleuren actief, speeldagenlink 44 px hoog, profielkoppen h2 → h3 → h4, geen overflow of JavaScriptfouten.
 
 ### Profielkop met spelersnaam (2026-12-02)
 
