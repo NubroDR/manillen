@@ -16,6 +16,8 @@ Speeldagen toont W-L-resultaten pas na afloop volgens `Europe/Amsterdam`, plant 
 
 ## LLM-context en wijzigingsbasis
 
+AI-instructies staan dubbel: `.github/` voor GitHub Copilot (`copilot-instructions.md`, `instructions/`, `skills/`) en `.claude/` voor Claude Code (`rules/`, `skills/`). Pas één kant aan en draai daarna `python sync_ai_instructions.py --from github` of `--from claude`; `tests/test_ai_instructions_sync.py` faalt als ze verschillen.
+
 Dit README is de canonieke projectcontext voor nieuwe feature-verzoeken, bugs, refactors en AI/LLM-hulp. Gebruik dit bestand als eerste input bij een nieuw wijzigingsverzoek: het beschrijft het actuele doel van het project, de huidige architectuur, deploy-omgeving, relevante bestanden, dataflow en onderhoudsregels.
 
 Belangrijk: als een wijziging groot genoeg is om de app, de dataflow, de deploy, de interfaces of de projectstructuur te beïnvloeden, dan moet ook dit README direct worden bijgewerkt. Een verouderd README is een projectprobleem, niet alleen een documentatieprobleem.
@@ -77,6 +79,8 @@ Kortom: als een wijziging "groot" is, dan is een README-update verplicht. Als ee
 ├── versioned_data.py         # Schema- en referentievalidatie voor ID-datasets.
 ├── data_versions.py          # Full backup, atomische activering en rollback.
 ├── rename_player.py          # Offline spelersnaam wijzigen met behoud van PlayerID.
+├── sync_ai_instructions.py  # Houdt AI-instructies in .github (Copilot) en .claude (Claude Code) gelijk.
+├── CLAUDE.md                 # Startpunt voor Claude Code; regels/skills in .claude/.
 ├── site/                     # Bronbestanden van de nieuwe vanilla-JS preview.
 ├── static_snapshot.zip       # JSON-only invoerarchief voor de handmatige Pages-workflow.
 ├── data/

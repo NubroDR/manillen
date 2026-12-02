@@ -1,6 +1,7 @@
 # Manillen project instructions
 
 - Read [README.md](../README.md) before making a change; use it as the project overview and check the current source/configuration when details may have changed.
+- AI instructions and skills exist twice and must stay identical: `.github/` for GitHub Copilot and `.claude/` for Claude Code (`copilot-instructions.md` ↔ `.claude/rules/project.md`, `instructions/<name>.instructions.md` ↔ `.claude/rules/<name>.md`, `skills/<name>/SKILL.md` ↔ `.claude/skills/<name>/SKILL.md`). Edit one side, then run `python sync_ai_instructions.py --from github` (or `--from claude`) in the same change; `tests/test_ai_instructions_sync.py` fails when they differ. Add a new instruction or skill on one side and sync it to the other.
 - Make focused changes that follow the existing Shiny for Python and file-based data patterns. Preserve compatibility between the writable NAS app and the public read-only mirror.
 - Treat `data/` as persistent user data. Do not overwrite or delete existing records as part of startup, publishing, or test setup.
 - Keep credentials out of source, UI, and logs. Do not expose private NAS data in the public mirror.

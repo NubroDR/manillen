@@ -1,24 +1,14 @@
 # Claude Code instructions for Manillen
 
-The project's AI instructions live in `.github/` (shared with GitHub Copilot).
-They are imported below so they load automatically; `README.md` is the
-canonical project context and must be read before a change.
+`README.md` is the canonical project context; read it before a change.
 
-@.github/copilot-instructions.md
-@.github/instructions/deployment.instructions.md
-@.github/instructions/mirror.instructions.md
-@.github/instructions/writable-app.instructions.md
+The project rules load automatically from `.claude/rules/` (`project.md`
+always; the others by their `paths`). Skills are in `.claude/skills/`.
 
-Each instruction file applies to the paths in its `applyTo` front matter.
+These files are mirrored from `.github/` (GitHub Copilot) and must stay
+identical: after editing either side run
 
-## Skills in `.github/skills/`
+    python sync_ai_instructions.py --from claude   # or --from github
 
-Read the matching skill file in full before starting that kind of work:
-
-- `.github/skills/manillen-testing/SKILL.md`: planning, adding, running or
-  troubleshooting tests and validation.
-- `.github/skills/gui-responsive-review/SKILL.md`: GUI, responsive and mobile
-  reviews of the web pages.
-
-When a new skill, agent or instruction file is added under `.github/`, add it
-here as well.
+in the same change. `tests/test_ai_instructions_sync.py` fails when the two
+sides differ. Add new rules or skills on one side and sync them across.
