@@ -40,7 +40,7 @@ Kortom: als een wijziging "groot" is, dan is een README-update verplicht. Als ee
 - Spelers selecteren met een typeahead-selector.
 - Automatisch tafels van vier spelers indelen met zo weinig mogelijk herhaalde partners.
 - Indelingen bewaren; speeldagen verwijderen via **Beheer** in de beheer-app.
-- Speeldagen tonen spelers per tafel, gerangschikt op W-L; de volledige matchups en scores staan apart in Scores.
+- Speeldagen tonen spelers per tafel, gerangschikt op W-L; de volledige matchups en scores staan apart in Scores. Met de filter *Speeldag* toon je één dag (`#/speeldagen?seizoen=…&datum=…`); in het spelersprofiel opent een datum onder *Aanwezigheid per seizoen* meteen die speeldag. Een nieuwe pagina opent bovenaan, een filterwijziging behoudt de scrollpositie.
 - Excel-scorebladen genereren vanuit een opgeslagen speeldag, met alleen het benodigde aantal reservevelden.
 - Reservenamen per speeldag opslaan en automatisch opnieuw laden; reserves krijgen een afwijkende Excel-stijl.
 - Scores voor de drie 2v2-spellen per tafel invoeren.
@@ -68,7 +68,7 @@ Kortom: als een wijziging "groot" is, dan is een README-update verplicht. Als ee
 ├── requirements-dev.txt      # pytest en de runtime-dependencies voor tests.
 ├── Dockerfile                # Image voor de volledige NAS-app.
 ├── docker-compose.yml        # Portainer Stack-configuratie.
-├── docker-entrypoint.sh      # Seedt ontbrekende bestanden in MANILLEN_DATA_DIR of /app/data.
+├── docker-entrypoint.sh      # Seedt ontbrekende bestanden; naast een ID-versie alleen rootbestanden.
 ├── .dockerignore             # Beperkt de Docker build context.
 ├── publish_mirror.py         # Bouwt de publieke site uit CSV-data of een JSON-archief (workflow).
 ├── generate_static_snapshot.py # Afgeleide JSON voor de publieke site; ook de buildId-controle.
@@ -235,7 +235,7 @@ In de tussenstand worden spelers eerst gesorteerd op gewonnen spellen, daarna op
 
 Bij de eerste migratie wordt vóór wijziging van `pairings_history.csv` verplicht één backup gemaakt als `pairings_history.csv.bak-pre-seasons`; een bestaande backup wordt nooit overschreven. De migratie schrijft eerst naar een tijdelijk bestand en vervangt het origineel alleen na een geslaagde write. De startup kopieert ontbrekende seedbestanden naar `/app/data`, maar vervangt geen bestaande bestanden.
 
-De Docker-entrypoint seedt alleen bestanden die ontbreken in `MANILLEN_DATA_DIR` (standaard `/app/data`); bestaande bestanden en versiebestanden worden niet overschreven. Zonder `MANILLEN_DATA_DIR` is de standaard NAS-mount via Compose `/app/data`.
+De Docker-entrypoint seedt alleen bestanden die ontbreken in `MANILLEN_DATA_DIR` (standaard `/app/data`); bestaande bestanden worden nooit overschreven en `versions/` en `active-version.json` worden nooit aangemaakt of gewijzigd. Is er een ID-versie actief (`active-version.json`), dan seedt de entrypoint alleen nog de rootbestanden `Scorebladen.xlsx`, `seasons_history.csv` en `seasons_playdays_legacy.csv`; de oude naamgebaseerde CSV's in de root dienen dan alleen voor rollback en worden niet met voorbeelddata aangevuld. Een lege datastore start dus in de legacy-vorm; een ID-versie ontstaat alleen via de migratie (`data_versions.py activate`). Zonder `MANILLEN_DATA_DIR` is de standaard NAS-mount via Compose `/app/data`.
 
 **Maak vóór de eerste redeploy handmatig een volledige kopie van `/volume1/manillen_data` naar een veilige backup-locatie.** De automatische historybackup is aanvullend en vervangt deze NAS-backup niet.
 

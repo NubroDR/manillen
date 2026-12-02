@@ -253,7 +253,7 @@ function labelTableRegions() {
 // script in index.html). On a first load the filters
 // arrive together with the data; empty placeholders keep their space so the
 // content below does not jump (layout shift).
-const filterFieldCount = { tussenstand: 2, speeldagen: 1, scores: 3, parenhistoriek: 1 };
+const filterFieldCount = { tussenstand: 2, speeldagen: 2, scores: 3, parenhistoriek: 1 };
 
 function reserveFilterSpace(route) {
   if (elements.controls.childElementCount) return;
@@ -501,14 +501,27 @@ function standingsView(data, route, params) {
 
 function playdaysView(data, route, params) {
   const selectedSeason = chosenSeason(params);
+  const selectedDate = params.get("datum") || "";
+  const dateOptions = [["", "Alle speeldagen"], ...data.playdays.map((day) => [day.date, day.date])];
+  const validDate = dateOptions.some(([value]) => value === selectedDate) ? selectedDate : "";
   elements.controls.replaceChildren(
     selectControl("Seizoen", "seizoen", seasonOptions(), selectedSeason, (value) => {
       updateFilter("seizoen", value, route, params);
     }),
+    selectControl(
+      "Speeldag",
+      "datum",
+      dateOptions,
+      validDate,
+      (value) => updateFilter("datum", value, route, params),
+    ),
   );
   if (!data.playdays.length) return emptyState("Nog geen speeldagen gevonden.");
   const fragment = document.createDocumentFragment();
-  for (const day of data.playdays) {
+  const days = validDate
+    ? data.playdays.filter((day) => day.date === validDate)
+    : data.playdays;
+  for (const day of days) {
     const showResults = playdayHasPassed(day.date);
     const card = element("section", undefined, "day-card");
     const title = element("h3", day.date);
@@ -996,8 +1009,15 @@ function playerProfileView(profile) {
         const playdays = element("ul");
         for (const playday of season.playdays) {
           const item = element("li");
-          const date = element("time", playday.date);
-          date.dateTime = playday.date;
+          // The date opens that playday on the Speeldagen page.
+          const date = element("a", undefined, "profile-playday-link");
+          date.href = routeHash(
+            "speeldagen",
+            new URLSearchParams({ seizoen: season.season, datum: playday.date }),
+          );
+          const time = element("time", playday.date);
+          time.dateTime = playday.date;
+          date.append(time);
           const locations = Array.isArray(playday.locations) && playday.locations.length
             ? playday.locations.join(", ")
             : "Locatie onbekend";
@@ -1172,5 +1192,13 @@ document.addEventListener("click", (event) => {
   }
 });
 
-window.addEventListener("hashchange", renderRoute);
+// A new page (another route or player) starts at the top; a filter change on
+// the same page keeps the scroll position.
+let currentPagePath = window.location.hash.split("?", 1)[0];
+window.addEventListener("hashchange", () => {
+  const pagePath = window.location.hash.split("?", 1)[0];
+  if (pagePath !== currentPagePath) window.scrollTo(0, 0);
+  currentPagePath = pagePath;
+  renderRoute();
+});
 start();

@@ -34,34 +34,17 @@ def _shell_path(path, converter):
     ).stdout.strip()
 
 
-def test_docker_entrypoint_seeds_only_missing_files_in_configured_data_dir(
-    tmp_path,
-):
+def _run_entrypoint(tmp_path, seed_dir, data_dir):
     shell, converter = _shell_paths()
     repository = Path(__file__).resolve().parents[1]
-    entrypoint = repository / "docker-entrypoint.sh"
-    seed_dir = tmp_path / "image-seed"
-    data_dir = tmp_path / "mounted-data"
-    seed_dir.mkdir()
-    data_dir.mkdir()
-    existing_players = data_dir / "AllPlayers.csv"
-    existing_players.write_text("User player\n", encoding="utf-8")
-    (seed_dir / "AllPlayers.csv").write_text("Image seed\n", encoding="utf-8")
-    (seed_dir / "pairings.csv").write_text(
-        "Player1,Player2,Count\n", encoding="utf-8"
-    )
-    active_manifest = data_dir / "active-version.json"
-    active_manifest.write_text('{"active_version":"v_active"}\n', encoding="utf-8")
-
-    script = entrypoint.read_text(encoding="utf-8").replace(
+    script = (repository / "docker-entrypoint.sh").read_text(encoding="utf-8").replace(
         "/app/data-seed",
         _shell_path(seed_dir, converter),
     )
     test_entrypoint = tmp_path / "docker-entrypoint.sh"
-    test_entrypoint.write_text(script, encoding="utf-8")
+    test_entrypoint.write_text(script, encoding="utf-8", newline="\n")
     environment = os.environ.copy()
     environment["MANILLEN_DATA_DIR"] = _shell_path(data_dir, converter)
-
     result = subprocess.run(
         shell + [
             _shell_path(test_entrypoint, converter),
@@ -74,16 +57,64 @@ def test_docker_entrypoint_seeds_only_missing_files_in_configured_data_dir(
         capture_output=True,
         text=True,
     )
-
     assert result.stdout == "entrypoint-started"
-    assert existing_players.read_text(encoding="utf-8") == "User player\n"
-    assert (data_dir / "pairings.csv").read_text(encoding="utf-8") == (
-        "Player1,Player2,Count\n"
-    )
-    assert active_manifest.read_text(encoding="utf-8") == (
-        '{"active_version":"v_active"}\n'
-    )
+
+
+SEED_PLAYERS = "Image seed"
+SEED_PAIRINGS = "Player1,Player2,Count"
+USER_PLAYERS = "User player"
+
+
+def _make_seed(tmp_path):
+    seed_dir = tmp_path / "image-seed"
+    seed_dir.mkdir()
+    (seed_dir / "AllPlayers.csv").write_text(SEED_PLAYERS, encoding="utf-8")
+    (seed_dir / "pairings.csv").write_text(SEED_PAIRINGS, encoding="utf-8")
+    (seed_dir / "Scorebladen.xlsx").write_bytes(b"template")
+    return seed_dir
+
+
+def test_docker_entrypoint_seeds_only_missing_files_in_legacy_datastore(tmp_path):
+    seed_dir = _make_seed(tmp_path)
+    data_dir = tmp_path / "mounted-data"
+    data_dir.mkdir()
+    existing_players = data_dir / "AllPlayers.csv"
+    existing_players.write_text(USER_PLAYERS, encoding="utf-8")
+
+    _run_entrypoint(tmp_path, seed_dir, data_dir)
+
+    assert existing_players.read_text(encoding="utf-8") == USER_PLAYERS
+    assert (data_dir / "pairings.csv").read_text(encoding="utf-8") == SEED_PAIRINGS
+    assert (data_dir / "Scorebladen.xlsx").read_bytes() == b"template"
     assert (data_dir / "Scorebladen").is_dir()
+    assert not (data_dir / "active-version.json").exists()
+    assert not (data_dir / "versions").exists()
+
+
+def test_docker_entrypoint_never_seeds_legacy_csvs_next_to_an_id_version(tmp_path):
+    seed_dir = _make_seed(tmp_path)
+    data_dir = tmp_path / "mounted-data"
+    version_dir = data_dir / "versions" / "v_active"
+    version_dir.mkdir(parents=True)
+    (version_dir / "players.csv").write_text("PlayerID,Name,PoolMember,Active", encoding="utf-8")
+    active_manifest = data_dir / "active-version.json"
+    active_manifest.write_text('{"active_version":"v_active"}', encoding="utf-8")
+    before = sorted(
+        (path.relative_to(data_dir).as_posix(), path.read_bytes())
+        for path in data_dir.rglob("*") if path.is_file()
+    )
+
+    _run_entrypoint(tmp_path, seed_dir, data_dir)
+
+    assert not (data_dir / "AllPlayers.csv").exists()
+    assert not (data_dir / "pairings.csv").exists()
+    assert (data_dir / "Scorebladen.xlsx").read_bytes() == b"template"
+    after = sorted(
+        (path.relative_to(data_dir).as_posix(), path.read_bytes())
+        for path in data_dir.rglob("*")
+        if path.is_file() and path.name != "Scorebladen.xlsx"
+    )
+    assert after == before
 
 
 def test_dockerfile_copies_every_local_module_the_app_imports():
