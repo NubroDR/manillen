@@ -4,6 +4,15 @@
 
 **Basisregel voor alle tests:** gebruik uitsluitend tijdelijke testdata (`MANILLEN_DATA_DIR`); de echte `data/` blijft ongewijzigd.
 
+### Toegankelijkheids- en mobiele audit MOB-02..MOB-12 (2026-12-02)
+
+- **Methode:** Playwright-audit (request-interceptie, publieke snapshot) over Seizoenen, Hall of Fame, Tussenstand, Speeldagen, Scores, Parenhistoriek en een profiel, op 360/375/390/768/1280 px in licht en donker thema: tikzones, invoergrootte, WCAG-contrast per tekstknoop, `th scope`, koppenhiërarchie, labels, overflow, menu, tabvolgorde, zichtbare focus en `prefers-reduced-motion`.
+- **Gevonden en opgelost:** lichte `--muted` haalde 4,30:1 → `#56656c` (≥ 4,58:1); accentkleur op actieve tab 4,43:1 → `--accent`/`--focus` `#0f6e67` (≥ 4,61:1); link "Bekijk N speeldagen" was 18 px hoog → tikzone 44 px; profielkoppen sprongen h2 → h4 → nu h3/h4. Donker thema ongewijzigd (geen bevindingen).
+- **Resultaat na fixes:** 0 overflow, 0 JavaScriptfouten, 0 tikzones < 44 px (MOB-02), 0 invoervelden < 16 px (MOB-03), 0 contrastfouten licht en donker (MOB-08, MOB-11), geen koppensprongen, alle `thead th` met `scope`, alle selects/inputs gelabeld (MOB-10). Menu op 375×667 en 667×375: opent, past, sluit met Escape (focus terug op menuknop) en buitenklik (MOB-06). Tabvolgorde logisch met zichtbare focus overal (MOB-07). Reduced motion: 0 bewegende elementen (MOB-12). MOB-04/05: tabellen in `.table-scroll`, `viewport-fit=cover` en safe-area-regels aanwezig.
+- **Niet van toepassing:** geen `aria-current` op een profielroute, omdat profielen geen navigatietab hebben.
+- **Open:** MOB-09 (axe-core) en Lighthouse vereisen extra tooling (Node.js/axe); niet uitgevoerd zonder akkoord. MOB-15/16 (rotatie, zoom 200%) en H-01..H-07 op echte toestellen staan nog open.
+- Volledige suite: `125 passed, 1 skipped`.
+
 ### Profielkop met spelersnaam (2026-12-02)
 
 - **Gebruikersfeedback:** op een profiel was niet duidelijk welke speler het betrof; de naam stond klein onder de titel "Speler".

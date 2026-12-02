@@ -5,13 +5,13 @@
   --surface: #fffdf8;
   --surface-muted: #f5f1e7;
   --ink: #18232b;
-  --muted: #64747c;
+  --muted: #56656c;
   --line: #d9d7cc;
-  --accent: #137b73;
+  --accent: #0f6e67;
   --accent-soft: #e7f1ed;
   --gold: #805d1d;
   --danger: #9b3e32;
-  --focus: #137b73;
+  --focus: #0f6e67;
   --rank-gold: #fbe9c9;
   --rank-silver: #e9edf0;
   --rank-bronze: #f0ddca;
@@ -605,8 +605,8 @@ select:focus-visible {
   overflow-wrap: anywhere;
 }
 
-.profile-attendance h4,
-.profile-section h4 {
+.profile-attendance h3,
+.profile-section h3 {
   margin: 0 0 8px;
   font-size: 1rem;
 }
@@ -662,7 +662,7 @@ select:focus-visible {
   min-width: 0;
 }
 
-.profile-ranking-season h5 {
+.profile-ranking-season h4 {
   margin: 4px 0 0;
   color: var(--muted);
   font-size: 0.85rem;
@@ -943,4 +943,12 @@ select:focus-visible {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Season overview link to its playdays: a 44 px tall tap zone without
+   changing the row look. */
+.season-playdays-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
 }

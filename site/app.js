@@ -656,7 +656,7 @@ function seasonsView(seasonData) {
         const label = season.playdays.length === 1
           ? "Bekijk 1 speeldag"
           : `Bekijk ${season.playdays.length} speeldagen`;
-        const link = element("a", label);
+        const link = element("a", label, "season-playdays-link");
         link.href = routeHash(
           "speeldagen",
           new URLSearchParams({ seizoen: season.season }),
@@ -732,7 +732,7 @@ function rankLabel(rank, rankedPlayers) {
 
 function profileSection(title) {
   const section = element("section", undefined, "profile-section");
-  section.append(element("h4", title));
+  section.append(element("h3", title));
   return section;
 }
 
@@ -796,7 +796,7 @@ function rankingSection(history) {
   for (const season of seasons) {
     const points = history.filter((point) => point.season === season);
     const block = element("div", undefined, "profile-ranking-season");
-    block.append(element("h5", season));
+    block.append(element("h4", season));
     if (points.length > 1) block.append(rankingChart(points, season));
     const details = element("details", undefined, "profile-ranking-table");
     if (points.length === 1) details.open = true;
@@ -942,7 +942,7 @@ function playerProfileView(profile) {
     );
     if (attendedSeasons.length) {
       const attendance = element("section", undefined, "profile-attendance");
-      attendance.append(element("h4", "Aanwezigheid per seizoen"));
+      attendance.append(element("h3", "Aanwezigheid per seizoen"));
       for (const season of attendedSeasons) {
         const details = element("details", undefined, "profile-attendance-season");
         details.append(element(
