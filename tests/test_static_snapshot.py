@@ -924,6 +924,8 @@ def test_profile_view_has_positive_tone_and_safe_zero_game_rate():
     assert 'awardcell("🥇 goud", season.awards.gold' in app
     link_rule = styles.split(".player-link:visited {", 1)[1].split("}", 1)[0]
     assert "color: inherit" in link_rule and "text-decoration: none" in link_rule
+    # The player's name is the page heading of the profile.
+    assert "elements.heading.textcontent = profile.name" in app
     # F5-21: ranking chart is inline SVG with a table alternative.
     assert 'role: "img"' in app
     assert '"toon als tabel"' in app

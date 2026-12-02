@@ -245,6 +245,15 @@ select:focus-visible {
   letter-spacing: -0.035em;
 }
 
+/* On a profile the player's name is the heading: larger so it is clear
+   whose page this is, wrapping long names instead of overflowing. */
+.view-heading h2.is-player-name {
+  font-size: clamp(2.1rem, 1.5rem + 2.6vw, 2.9rem);
+  font-weight: 600;
+  line-height: 1.08;
+  overflow-wrap: anywhere;
+}
+
 .build-label,
 .site-footer {
   color: var(--muted);
@@ -565,10 +574,6 @@ select:focus-visible {
   gap: 18px;
 }
 
-.player-profile-name {
-  margin: 0;
-}
-
 .profile-stats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
@@ -825,6 +830,10 @@ select:focus-visible {
 
   .view-heading h2 {
     font-size: 1.55rem;
+  }
+
+  .view-heading h2.is-player-name {
+    font-size: 2.1rem;
   }
 
   .build-label {

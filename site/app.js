@@ -888,7 +888,6 @@ function playerProfileView(profile) {
     return emptyState("Speler niet gevonden.");
   }
   const wrapper = element("div", undefined, "player-profile");
-  const header = element("h3", profile.name, "player-profile-name");
   const stats = element("dl", undefined, "profile-stats");
   const values = [
     ["Speeldagen", profile.playdaysAttended ?? 0],
@@ -904,7 +903,7 @@ function playerProfileView(profile) {
     item.append(element("dt", label), element("dd", value));
     stats.append(item);
   }
-  wrapper.append(header, stats);
+  wrapper.append(stats);
   const hasSeasons = Array.isArray(profile.seasons) && profile.seasons.length;
   const awards = awardsSection(Array.isArray(profile.awards) ? profile.awards : []);
   if (!hasSeasons && !awards) {
@@ -981,7 +980,9 @@ async function renderRoute() {
   const routeKey = route;
   updateNavigation(routeKey);
   elements.heading.textContent = routeLabels[routeKey] || "Tussenstand";
-  elements.kicker.textContent = routeKey === "speler" ? "SPELERS" : "OVERZICHT";
+  elements.heading.classList.remove("is-player-name");
+  elements.kicker.textContent = routeKey === "speler" ? "SPELERSPROFIEL" : "OVERZICHT";
+  document.title = `Manillen | ${routeLabels[routeKey] || "Tussenstand"}`;
   closeNavigation();
   setLoading();
   try {
@@ -992,6 +993,12 @@ async function renderRoute() {
       const slug = player || params.get("speler") || "";
       const profile = await loadPlayerProfile(slug);
       if (renderId !== activeRender) return;
+      if (profile) {
+        // The player's name is the page title, so it is clear whose profile this is.
+        elements.heading.textContent = profile.name;
+        elements.heading.classList.add("is-player-name");
+        document.title = `${profile.name} | Manillen`;
+      }
       setContent(playerProfileView(profile) || emptyState("Speler niet gevonden."));
       return;
     }
