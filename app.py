@@ -1292,7 +1292,9 @@ def server(input: Inputs, output: Outputs, session: Session):
             if not selected:
                 raise ValueError("Selecteer minstens één speler.")
             pool, _, _ = create_player_pool(selected)
-            results = make_groups_greedy(pool, 4, str(CSV_PAIRINGS), max_configs=5)
+            results = make_groups_greedy(
+                pool, 4, str(CSV_PAIRINGS), max_configs=5, history_filename=str(HISTORY_FILE),
+            )
             if not results:
                 raise ValueError("Er kon geen geldige indeling worden gevonden.")
             configuration_state.set(results)

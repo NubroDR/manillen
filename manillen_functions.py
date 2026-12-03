@@ -12,7 +12,13 @@ from openpyxl.styles import PatternFill
 from data_paths import DATA_DIR
 from manillen_core.reference_adapter import ReferenceAdapter
 from manillen_core.reference_helpers import is_reserve_reference
+from manillen_core.data_helpers import load_pairing_records
 from manillen_core.season_helpers import DEFAULT_SEASON, migrate_pairing_history
+from manillen_core.table_allocation import (
+    TABLE_SIZE,
+    allocate_tables,
+    reserve_load_from_history,
+)
 
 RESERVE_FILL = PatternFill(fill_type='solid', fgColor='FFF0CF')
 RESERVE_TEXT_COLOR = '806B1D'
@@ -314,193 +320,29 @@ def fill_scorebladen(
     return str(output_path)
 
 
-def score_group(group, pair_counts):
-    """
-    Calculate score for a single group using MAX scoring.
-    Score = the highest pair count in the group (worst pair).
-    Lower score is better - we want to avoid high-count pairs.
-    
-    Example: If group has pairs with counts [0, 0, 1, 0, 5, 0],
-    the score is 5 (the worst pairing in this group).
-    """
-    pair_scores = [pair_counts.get(tuple(sorted(pair)), 0) 
-                   for pair in it.combinations(group, 2)]
-    
-    # Return the maximum pair count (worst pair) in this group
-    # If all pairs are new (count=0), score will be 0 (best possible)
-    return max(pair_scores) if pair_scores else 0
+def make_groups_greedy(pool, group_size, csv_filename, max_configs=20, history_filename=None):
+    """Propose table divisions for ``pool`` (players plus reserve labels).
 
-def make_groups_greedy(pool, group_size, csv_filename, max_configs=20):
+    Uses the local search in ``manillen_core.table_allocation`` on the partner
+    counts in ``csv_filename``; with ``history_filename`` the reserve tables
+    rotate fairly. Returns ``[(score, tables), ...]`` best first, where
+    ``score`` is the highest number of earlier games together of any two
+    table-mates. (The name is kept for compatibility; the search is no longer
+    greedy.)
     """
-    Generate table configurations greedily, prioritizing unused/low-count pairs.
-    
-    SCORING METHOD:
-    - Each table's score = MAX pair count in that table (worst pairing)
-    - Config score = MAX across all tables (worst pair in entire config)
-    - Lower score is better - minimizes the worst pairing overall
-    
-    Returns top configurations sorted by max pair count (lowest first).
-    """
+    if group_size != TABLE_SIZE:
+        raise ValueError("Alleen tafels van 4 worden ondersteund.")
     if len(pool) % group_size != 0:
         raise ValueError("Aantal deelnemers is niet deelbaar door de groep grootte")
-    
-    pair_counts = load_pair_counts(csv_filename)
-    configs = []
-    
-    # Try multiple starting points for diversity
-    for seed in range(max_configs * 3):  # Try more to get best 20
-        remaining = pool[:]
-        config = []
-        used_pairs = set()
-        
-        # Shuffle for different starting points
-        import random
-        random.seed(seed)
-        random.shuffle(remaining)
-        
-        while remaining:
-            best_group = None
-            best_key = None
-            
-            # Try combinations prioritizing low pair counts
-            attempts = 0
-            for group in it.combinations(remaining, group_size):
-                attempts += 1
-                if attempts > 500:  # Limit search
-                    break
-                
-                # Check Reserve constraint
-                reserve_count = sum(1 for name in group if "Reserve" in name)
-                if reserve_count > 1:
-                    continue
-                
-                group_pairs = tuple(it.combinations(group, 2))
-                group_score = score_group(group, pair_counts)
-                group_sum = sum(pair_counts.get(tuple(sorted(pair)), 0) for pair in group_pairs)
-                group_repeat_count = sum(
-                    1 for pair in group_pairs
-                    if pair_counts.get(tuple(sorted(pair)), 0) > 0
-                )
-                
-                # Penalize reusing pairs within this config
-                pairs_in_group = set(tuple(sorted(pair)) for pair in group_pairs)
-                overlap = len(pairs_in_group & used_pairs)
-                
-                # Primary objective: minimize worst pair count.
-                # Secondary objective: minimize repeated pairs and total pair counts.
-                key = (group_score, overlap, group_repeat_count, group_sum)
-                if best_key is None or key < best_key:
-                    best_key = key
-                    best_group = group
-            
-            if best_group is None:
-                break  # No valid group found
-            
-            config.append(best_group)
-            used_pairs.update(tuple(sorted(pair)) 
-                            for pair in it.combinations(best_group, 2))
-            remaining = [x for x in remaining if x not in best_group]
-        
-        if len(config) == len(pool) // group_size:  # Complete config
-            # Sort players alphabetically within each group
-            sorted_config = [tuple(sorted(g)) for g in config]
-            
-            # Calculate overall MAX score (worst pair in entire config)
-            # Also compute secondary tie-breakers for equivalent max scores.
-            max_pair_count = 0
-            total_pair_sum = 0
-            total_repeat_count = 0
-            for group in sorted_config:
-                group_pairs = [pair for pair in it.combinations(group, 2)
-                              if not any("Reserve" in p for p in pair)]
-                if group_pairs:
-                    group_max = max(pair_counts.get(tuple(sorted(pair)), 0)
-                                   for pair in group_pairs)
-                    max_pair_count = max(max_pair_count, group_max)
-                    total_pair_sum += sum(pair_counts.get(tuple(sorted(pair)), 0)
-                                          for pair in group_pairs)
-                    total_repeat_count += sum(
-                        1 for pair in group_pairs
-                        if pair_counts.get(tuple(sorted(pair)), 0) > 0
-                    )
-            
-            # Score = worst pair count in entire configuration
-            configs.append((max_pair_count, total_repeat_count, total_pair_sum, sorted_config))
-    
-    # Remove duplicates and sort by maximum pair count (lowest first), then by repeat count and sum.
-    unique_configs = []
-    seen = set()
-    for score, repeat_count, total_sum, config in sorted(configs, key=lambda x: (x[0], x[1], x[2])):
-        # Create hashable representation
-        config_key = tuple(sorted(tuple(sorted(g)) for g in config))
-        if config_key not in seen:
-            seen.add(config_key)
-            unique_configs.append((score, config))
-            if len(unique_configs) >= max_configs:
-                break
-    
-    return unique_configs[:max_configs]
-
-
-# Alternative: Pure greedy (fastest, single best solution)
-def make_groups_simple_greedy(pool, group_size, csv_filename):
-    """
-    Single-pass greedy: always pick group with lowest MAX pair count.
-    
-    SCORING METHOD:
-    - Each table's score = MAX pair count in that table (worst pairing)
-    - Config score = MAX across all tables (worst pair in entire config)
-    - Lower score is better - minimizes the worst pairing overall
-    
-    Fastest option, returns one good configuration.
-    """
-    if len(pool) % group_size != 0:
-        raise ValueError("Aantal deelnemers is niet deelbaar door de groep grootte")
-    
-    pair_counts = load_pair_counts(csv_filename)
-    remaining = pool[:]
-    config = []
-    
-    while remaining:
-        best_group = None
-        best_score = float('inf')
-        
-        for group in it.combinations(remaining, group_size):
-            reserve_count = sum(1 for name in group if "Reserve" in name)
-            if reserve_count > 1:
-                continue
-            
-            # Score = MAX pair count in this group (worst pairing)
-            score = score_group(group, pair_counts)
-            if score < best_score:
-                best_score = score
-                best_group = group
-        
-        if best_group is None:
-            raise ValueError("Kan geen geldige groep vinden")
-        
-        config.append(best_group)
-        remaining = [x for x in remaining if x not in best_group]
-    
-    # Sort players alphabetically within each group
-    sorted_config = [tuple(sorted(g)) for g in config]
-    
-    # Calculate overall MAX score (worst pair in entire config)
-    # Only consider pairs without Reserve players
-    max_pair_count = 0
-    for group in sorted_config:
-        # Only count pairs without Reserve players
-        group_pairs = [pair for pair in it.combinations(group, 2)
-                      if not any("Reserve" in p for p in pair)]
-        if group_pairs:
-            # Max pair count in this group
-            group_max = max(pair_counts.get(tuple(sorted(pair)), 0) 
-                           for pair in group_pairs)
-            # Track the overall maximum across all groups
-            max_pair_count = max(max_pair_count, group_max)
-    
-    # Score = worst pair count in entire configuration
-    return [(max_pair_count, sorted_config)]
+    pair_counts = dict(load_pair_counts(csv_filename))
+    reserve_load = {}
+    if history_filename:
+        adapter = ReferenceAdapter.for_data_file(history_filename)
+        reserve_load = reserve_load_from_history(
+            load_pairing_records(history_filename, adapter)
+        )
+    results = allocate_tables(pool, pair_counts, reserve_load, max_configs=max_configs)
+    return [(goal[0], [tuple(table) for table in tables]) for goal, tables in results]
 
 
 def update_pairs_in_csv(
