@@ -13,7 +13,8 @@
 - **Productie (2026-12-02):** activatie op een verse kopie buiten OneDrive, `versions/` + `active-version.json` door de gebruiker op de NAS gezet en gepubliceerd. Publish-run `46980169618` en Pages-run `46980225738` geslaagd. Live: `buildId` `f9438c81ca59532d` (vooraf berekend op de kopie), `player-routes.json` verwijst naar `plr_…`, de 20 spelerslinks op de startpagina gebruiken ID-routes, een profiel opent via ID-route én via de oude naam-slug zonder fouten (390 px, Playwright).
 - **Profiel-URL's op naam, Fase 6, 7D (2026-12-02):** na NAS-redeploy en publicatie live `buildId` `55c8fc66c2799a7a`; `player-routes.json` zonder `plr_`, spelerslinks op naam, ID-links springen naar de naam-URL, profieldatum → Speeldagen met dagfilter, bovenaan (390 en 1280 px, geen fouten). Entrypoint: shell-test legacy (alleen ontbrekende bestanden) en ID-versie (geen naam-CSV's, `versions/` en manifest ongewijzigd). 7D: 12 pytest-tests (`tests/test_registry_admin.py`) en lokaal doorgeklikt op 360/375/390/768/1280 px licht/donker.
 - **Speeldaglocatie (2026-12-03):** 2 pytest-tests (ID-versie en legacy; alleen die dag gewijzigd, onbekende locatie/datum wijzigt niets, leegmaken kan); lokaal op een kopie de drie locaties via de UI gezet, snapshot toont ze; 360/375/390/768/1280 px licht/donker zonder overflow, knoppen ≥ 44 px.
-- **Open:** locaties op de NAS invullen en publiceren; praktijkcontrole 7D op de NAS (speler/locatie toevoegen, speeldag met nieuwe locatie); Fase 8.
+- **Live (2026-12-03):** locaties op de NAS via de knop ingevuld en gepubliceerd; live `seasons/2026-2027.json` en de Speeldagen-pagina tonen ze (390 en 1280 px). Daarmee is ook *Locatie wijzigen* uit 7D in de praktijk gecontroleerd.
+- **Open:** praktijkcontrole speler toevoegen op de NAS (speler/locatie toevoegen, speeldag met nieuwe locatie); Fase 8.
 
 ### Fase 6 opruimen + 7C benaming (2026-12-02)
 
