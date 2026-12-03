@@ -630,3 +630,41 @@ def delete_pairings_by_date(play_date, csv_filename=str(DATA_DIR / 'pairings.csv
 
     print(f"Deleted pairings for date {play_date} from {history_filename} and updated {csv_filename}.")
     return removed_rows
+
+def set_playday_location(play_date, location, history_filename=str(DATA_DIR / 'pairings_history.csv')):
+    """Set the location of every table of one saved playday.
+
+    The location is resolved before anything is written (a LocationID in an
+    ID version); the history file is replaced atomically and other rows keep
+    their exact values. Returns the number of updated rows.
+    """
+    import os
+    import tempfile
+
+    history_path = Path(history_filename)
+    adapter = ReferenceAdapter.for_data_file(history_path)
+    stored_location = adapter.location_id(location)
+    with history_path.open('r', encoding='utf-8', newline='') as f:
+        reader = csv.DictReader(f)
+        fieldnames = list(reader.fieldnames or [])
+        rows = list(reader)
+    if 'Location' not in fieldnames:
+        raise ValueError("Deze speeldaggeschiedenis heeft geen locatiekolom.")
+    updated = 0
+    for row in rows:
+        if row['Date'] == play_date:
+            row['Location'] = stored_location
+            updated += 1
+    if not updated:
+        raise ValueError(f"Geen speeldag gevonden op {play_date}.")
+    handle, temp_name = tempfile.mkstemp(prefix='.pairings_history.', suffix='.tmp', dir=history_path.parent)
+    try:
+        with os.fdopen(handle, 'w', encoding='utf-8', newline='') as f:
+            writer = csv.DictWriter(f, fieldnames=fieldnames)
+            writer.writeheader()
+            writer.writerows(rows)
+        os.replace(temp_name, history_path)
+    finally:
+        if os.path.exists(temp_name):
+            os.unlink(temp_name)
+    return updated

@@ -125,3 +125,53 @@ def test_unknown_location_changes_nothing_before_a_playday_is_saved(store):
     )
     saved = [r for r in _rows(store, "pairings_history.csv") if r["Date"] == "2026-12-12"]
     assert len(saved) == 1 and saved[0]["Location"].startswith("loc_")
+
+
+def test_set_playday_location_updates_only_that_day(store):
+    from manillen_functions import set_playday_location
+
+    directory = active_data_dir(store)
+    history = directory / "pairings_history.csv"
+    rows = _rows(store, "pairings_history.csv")
+    play_date = rows[0]["Date"]
+    others = [r for r in rows if r["Date"] != play_date]
+
+    location_id = registry_admin.ensure_location("Gentbrugge", data_root=store)
+    updated = set_playday_location(play_date, "gentbrugge", str(history))
+
+    after = _rows(store, "pairings_history.csv")
+    assert updated == sum(1 for r in rows if r["Date"] == play_date)
+    assert {r["Location"] for r in after if r["Date"] == play_date} == {location_id}
+    assert [r for r in after if r["Date"] != play_date] == others
+    _, files = build_snapshot(store)
+    season = next(r["Season"] for r in rows if r["Date"] == play_date)
+    from generate_static_snapshot import _season_key
+    day = next(d for d in files[f"seasons/{_season_key(season)}.json"]["playdays"] if d["date"] == play_date)
+    assert day["location"] == "Gentbrugge"
+
+    before = history.read_bytes()
+    with pytest.raises(ValueError):
+        set_playday_location(play_date, "Onbekend", str(history))
+    with pytest.raises(ValueError):
+        set_playday_location("1999-01-01", "Gentbrugge", str(history))
+    assert history.read_bytes() == before
+
+    set_playday_location(play_date, "", str(history))
+    assert {r["Location"] for r in _rows(store, "pairings_history.csv") if r["Date"] == play_date} == {""}
+
+
+def test_set_playday_location_in_a_legacy_datastore(tmp_path):
+    from manillen_functions import set_playday_location
+
+    history = tmp_path / "pairings_history.csv"
+    history.write_text(
+        "Date,Table,Players,Season,Location\n"
+        "2026-02-14,1,A | B | C | D,2026-2027,\n"
+        "2026-05-16,1,A | B | C | D,2026-2027,Wondelgem\n",
+        encoding="utf-8",
+    )
+    assert set_playday_location("2026-02-14", "Gentbrugge", str(history)) == 1
+    assert history.read_text(encoding="utf-8").splitlines()[1:] == [
+        "2026-02-14,1,A | B | C | D,2026-2027,Gentbrugge",
+        "2026-05-16,1,A | B | C | D,2026-2027,Wondelgem",
+    ]

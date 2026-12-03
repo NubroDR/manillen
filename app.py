@@ -11,6 +11,7 @@ from data_paths import DATA_DIR, active_data_dir, data_path
 from manillen_functions import (
     create_player_pool,
     delete_pairings_by_date,
+    set_playday_location,
     fill_scorebladen_from_history,
     load_pair_counts,
     make_groups_greedy,
@@ -406,6 +407,13 @@ def _admin_playdays(season=None):
             ),
             ui.div(
                 _goto_button("Scores", TAB_SCORES, play_date),
+                ui.tags.button(
+                    "Locatie",
+                    type="button",
+                    class_="btn secondary-button",
+                    aria_label=f"Locatie van speeldag {play_date} wijzigen",
+                    onclick=_js_input("edit_playday_location", play_date),
+                ),
                 ui.tags.button(
                     "Verwijder",
                     type="button",
@@ -1002,6 +1010,7 @@ def server(input: Inputs, output: Outputs, session: Session):
     registry_refresh = reactive.Value(0)
     registry_message = reactive.Value[tuple[str, str] | None](None)
     editing = reactive.Value[tuple[str, str] | None](None)
+    pending_location = reactive.Value[str | None](None)
 
     @reactive.extended_task
     async def publication_check(site_url, data_dir):
@@ -1702,6 +1711,73 @@ def server(input: Inputs, output: Outputs, session: Session):
                 footer=None,
             )
         )
+
+    @reactive.effect
+    @reactive.event(input.edit_playday_location)
+    def edit_playday_location():
+        play_date = input.edit_playday_location()
+        if play_date not in _history_dates():
+            return
+        current = load_pairing_locations(HISTORY_FILE, REFERENCE_ADAPTER).get(play_date, "")
+        choices = {"": "Geen locatie", **_location_choices()}
+        if current and current not in choices:
+            choices[current] = current
+        pending_location.set(play_date)
+        ui.modal_show(
+            ui.modal(
+                ui.h4(f"Locatie van {play_date}"),
+                ui.input_selectize(
+                    "playday_location_choice",
+                    "Locatie",
+                    choices,
+                    selected=current,
+                    options={
+                        "placeholder": "Kies of typ een locatie...",
+                        "create": True,
+                        "allowEmptyOption": True,
+                    },
+                ),
+                ui.p(
+                    "Geldt voor alle tafels van deze speeldag. Publiceer daarna om "
+                    "de locatie ook op de publieke site te tonen.",
+                    class_="playday-meta",
+                ),
+                ui.div(
+                    ui.input_action_button("save_playday_location", "Bewaren", class_="btn-primary"),
+                    ui.input_action_button("cancel_playday_location", "Annuleren"),
+                    class_="d-flex gap-2",
+                ),
+                easy_close=False,
+                footer=None,
+            )
+        )
+
+    @reactive.effect
+    @reactive.event(input.cancel_playday_location)
+    def cancel_playday_location():
+        pending_location.set(None)
+        ui.modal_remove()
+
+    @reactive.effect
+    @reactive.event(input.save_playday_location)
+    def save_playday_location():
+        play_date = pending_location()
+        if not play_date:
+            return
+        location = " ".join((input.playday_location_choice() or "").split())
+        try:
+            if location and registry_admin.is_available(DATA_DIR):
+                registry_admin.ensure_location(location, DATA_DIR)
+                _refresh_references()
+            set_playday_location(play_date, location, str(HISTORY_FILE))
+            playday_message.set(None)
+            registry_refresh.set(registry_refresh() + 1)
+            history_refresh.set(history_refresh() + 1)
+        except Exception as error:
+            playday_message.set(("error", f"Locatie bewaren mislukt: {error}"))
+        finally:
+            pending_location.set(None)
+            ui.modal_remove()
 
     @reactive.effect
     @reactive.event(input.cancel_delete)
