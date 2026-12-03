@@ -1,0 +1,299 @@
+# Uitvoeringsplan: herstel van de reviewbevindingen
+
+**Status (2026-12-03):** beslispunten genomen (§2); nog niets uitgevoerd. Bron: [REVIEW_BEVINDINGEN.md](./REVIEW_BEVINDINGEN.md) (R-01 – R-31). Bevindingen en plan staan op branch `feature/review`.
+**Volgende concrete stap:** Fase 0 op een eigen branch (`feature/review-fase-0`).
+
+## 1. Doel en werkafspraken
+
+Na dit plan:
+- kan de beheer-app geen ongeldige gegevens meer schrijven;
+- loopt de speelavond zonder blokkades;
+- kloppen prijzen en namen;
+- blijft de publieke site snel en toegankelijk.
+
+De volgorde volgt het risico: eerst vangnetten, dan data-integriteit, dan de speelavond, dan prijzen en namen, en tot slot gebruiksgemak en onderhoud.
+
+Werkafspraken voor elke fase:
+- **Branch:** elke fase krijgt een eigen branch (`feature/review-fase-<n>`). Mergen naar `main` gebeurt pas na akkoord van de gebruiker.
+- **Test eerst:** schrijf eerst een test die de bevinding reproduceert (rood), dan de fix (groen). De hele suite blijft groen, vanaf Fase 0 ook in CI.
+- **Testdata:** test alleen op tijdelijke kopieën via `MANILLEN_DATA_DIR`. `data/` en de gegevens op de NAS worden niet aangeraakt. Legacy- en ID-opslag blijven allebei werken.
+- **GUI:** controleer elke GUI-wijziging op 360, 375, 390, 768 en 1280 px, in licht en donker thema, met de skill `gui-responsive-review`. Rapporteer welke breedtes echt gecontroleerd zijn.
+- **Documentatie:** werk `README.md` in dezelfde wijziging bij. Pas `docs/` alleen aan via `publish_mirror.py`.
+- **Publieke site:** wijzigingen gaan eerst naar de preview (dat mag zonder te vragen), en pas na akkoord live.
+- **NAS:** een herinstallatie op de NAS en elke handeling op echte gegevens gebeuren door of na akkoord van de gebruiker. Bij Fase 1, 3 en 6 komt er vooraf een volledige backup (`data_versions.py`).
+- **Voortgang:** werk §8 bij na elke mijlpaal en bij elke onderbreking.
+
+## 2. Beslispunten
+
+Besloten door de gebruiker op 2026-12-03. Alleen B4 wijkt af van de eerdere aanbeveling (een knop "Toevoegen als gast").
+
+| # | Vraag (bevinding) | Besluit |
+|---|---|---|
+| B1 | Een speeldag met scores verwijderen (R-01) | Toestaan, en alles van die datum mee verwijderen: tafels, scores, reservenamen en paartellingen. Het venster toont de aantallen, en de verwijderde rijen komen in een herstelbestand. |
+| B2 | Bewaren op een datum die al een speeldag heeft (R-02) | Waarschuwen. Zonder scores "Vervangen" aanbieden; met scores alleen annuleren. |
+| B3 | Reservenamen bewaren bij publiceren (R-03) | Publiceren bewaart geen reservenamen meer. Scorebladen toont "niet bewaard" zolang de velden afwijken van wat bewaard is. |
+| B4 | Een gast als reserve (R-07) | Alleen een duidelijke Nederlandse melding: voeg de gast eerst toe in Beheer > Spelers (actief, niet in de pool). Geen extra knop. |
+| B5 | Prijzen van afgesloten seizoenen (R-06) | Bij het afsluiten de prijzen berekenen en vastleggen als PlayerID's, in een optioneel bestand `season_awards.csv` in de ID-versie. |
+| B6 | Medailles in de tussenstand (R-16) | Alleen voor wie prijsgerechtigd is, met dezelfde regel als de seizoensprijzen. In de dagstand dus geen medailles voor reserves. |
+| B7 | Seizoen heropenen (R-13) | Toestaan zolang het nieuwe seizoen nog geen speeldagen heeft; dat lege seizoen verdwijnt dan. |
+| B8 | Scores zonder 101 (R-23) | Bij opslaan één keer om bevestiging vragen. |
+| B9 | Container en toegang (R-22) | Een gebruiker zonder rootrechten en een healthcheck. De toegang blijft via LAN of Tailscale lopen, zonder extra wachtwoord. |
+
+## 3. Tijdelijke werkafspraken voor de organisator
+
+Tot Fase 1 en 2 live zijn, voorkomen deze afspraken de ergste gevolgen:
+- Kijk vóór je een speeldag bewaart in Beheer > Speeldagen of die datum al bestaat. Bewaar nooit twee keer op dezelfde datum.
+- Verwijder geen speeldag waarvoor al scores zijn ingevoerd.
+- Gebruik "Opslaan" en publiceer daarna via Vandaag of Beheer, niet via "Opslaan en publiceren".
+- Voeg een gast eerst toe in Beheer > Spelers (actief, niet in de pool) en vul pas daarna de reservenaam in. Dat blijft ook na Fase 2 de werkwijze (B4); de app geeft dan een duidelijke melding.
+- Bij meer dan 16 spelers lukken de scorebladen niet. Druk voor tafel 5 en 6 een leeg scoreblad af en vul de namen met de hand in; scores invoeren werkt wel.
+- Vul de scores van één tafel op één toestel in.
+- Toont de app toch "Active data version failed validation", wijzig dan niets meer, maak een backup en laat de rijen herstellen (Fase 1 levert daarvoor een herstelcommando). Gebruik geen rollback met `--confirm-data-loss`: die gooit alle wijzigingen sinds de activering weg.
+
+## 4. Fasen
+
+### Fase 0: Vangnetten en diagnose (S, ½–1 dag)
+- **Bevindingen:** R-19, R-20.
+- **Doel:**
+  - elke volgende wijziging wordt automatisch getest;
+  - een herinstallatie op de NAS haalt geen onverwachte versie binnen;
+  - we weten of de gevonden fouten al sporen in de echte gegevens hebben achtergelaten.
+- **Werk:**
+  1. **CI-workflow** `.github/workflows/tests.yml`: Python 3.12 op ubuntu (zoals de Docker-image), `pip install -r requirements-dev.txt`, daarna `pytest -q`. Draait bij elke push en pull request, zonder secrets.
+  2. **Entrypoint-tests:** `tests/test_deployment_startup.py` zoekt Git Bash ook op de standaardlocatie of via een omgevingsvariabele. Zo vallen de tests lokaal niet meer stil weg.
+  3. **Vastpinnen:** `requirements.txt` op de geteste versies (shiny 1.7.0, openpyxl 3.1.5, htmltools 0.7.0), en de Docker-basisimage op een vaste patchversie.
+  4. **Diagnosecommando** `diagnose_data.py` voor de NAS, dat alleen leest. Het meldt:
+     - of de actieve versie geldig is;
+     - de reservenamen per speeldag, voor de laatste tien speeldagen, om schade door R-03 te zien;
+     - namen die alleen in accent verschillen (R-12);
+     - namen met `<` of `>`, of die beginnen met `=`, `+`, `-` of `@` (R-14);
+     - legacynamen die niet via naam of alias te vinden zijn (R-05, R-17);
+     - afgesloten tool-seizoenen (R-06);
+     - spellen zonder 101 punten (R-23).
+
+     De uitvoer bevat namen: alleen lokaal bekijken en nooit in de repository zetten.
+- **Tests en acceptatie:**
+  - de CI-run is groen op een pull request, en de entrypoint-tests draaien daar mee;
+  - `diagnose_data.py` geeft op fixtures de verwachte meldingen en laat alle bestanden ongewijzigd (hashes voor en na gelijk).
+- **Uitrol:**
+  - Merge en herinstallatie op de NAS. Het zijn dezelfde versies als nu, dus het gedrag verandert niet.
+  - De gebruiker draait de diagnose in de container en deelt alleen de conclusies.
+  - Gevonden schade wordt opgelost met het herstelcommando uit Fase 1 of met de aliassen uit Fase 3.
+
+### Fase 1: Geen ongeldige gegevens meer (M–L, 3–5 dagen)
+- **Bevindingen:** R-02, R-01, R-15, R-08 en R-24, plus de meldingen van deze stromen (R-18).
+- **Doel:** geen enkele actie in de beheer-app kan nog een ongeldige versie schrijven. Zijn de gegevens toch ongeldig, dan start de app in een veilige modus met een Nederlandse uitleg.
+- **Werk:**
+  1. **Gedeelde schrijfhelper**, gebaseerd op `registry_admin._write_validated` en als publieke helper in `manillen_core/`. Zo werkt hij:
+     - hij krijgt alle te wijzigen bestanden in één keer;
+     - hij schrijft eerst tijdelijke bestanden;
+     - hij valideert de nieuwe combinatie (in de ID-versie met `validate_version_directory` op een tijdelijke kopie);
+     - pas daarna vervangt hij de bestanden met `os.replace`, en bij een fout zet hij de oude terug.
+
+     Alle schrijfroutes gaan erdoor: speeldag bewaren en verwijderen, scores, reservenamen, seizoenen, spelers en locaties.
+  2. **Bewaren (R-02, R-24):**
+     - `update_pairs_in_csv` weigert een datum die al bestaat.
+     - Het bevestigingsvenster toont vooraf "Op <datum> bestaat al een speeldag (n tafels, m spellen met scores)". "Vervangen" verschijnt alleen als er geen scores zijn (B2).
+     - Zonder datum kun je niet bewaren; de app valt niet meer terug op de serverdatum.
+  3. **Verwijderen (R-01):**
+     - Eén functie `delete_playday` verwijdert in één aanroep van de helper de tafels, scores en reservenamen, en verlaagt de paartellingen.
+     - Het venster toont de aantallen.
+     - De verwijderde rijen komen als JSON in een map `verwijderd/` in de datastore-root, buiten de versies (B1).
+  4. **Scores en reservenamen (R-15):** `save_game_scores` en `save_reserve_assignments` gaan via de helper.
+  5. **Veilige modus (R-08):**
+     - Mislukt de validatie bij de start, dan toont de app alleen een onderhoudsscherm. Daarop staat wat er mis is (bestand en rij, in het Nederlands), dat er niets gewijzigd is, en wat de herstelstap is.
+     - In die modus zijn geen schrijfacties mogelijk.
+     - Fouten tijdens het gebruik krijgen dezelfde Nederlandse melding.
+  6. **Herstelcommando** `repair_data.py` voor de twee bekende soorten schade: dubbele tafels op één datum, en verweesde scores of reservenamen. Het doet eerst een dry-run die toont wat er zou wijzigen, en past de wijziging pas toe na een volledige backup.
+- **Tests (eerst rood):**
+  - een tweede bewaring op dezelfde datum wordt geweigerd en laat alle bestanden byte-gelijk, in legacy- en in ID-vorm;
+  - vervangen zonder scores geeft precies de nieuwe tafels en de juiste paartellingen;
+  - verwijderen met scores en reservenamen geeft een geldige versie, de paartellingen van vóór die speeldag, en een herstelbestand met de verwijderde rijen;
+  - een gesimuleerde fout halverwege het vervangen laat de oude bestanden intact;
+  - `import app` met een ongeldige versie crasht niet en toont het onderhoudsscherm;
+  - het herstelcommando maakt een kapotte kopie uit de reviewscenario's weer geldig.
+- **Acceptatie:**
+  - De UI-scenario's uit de review geven op een tijdelijke kopie het verwachte resultaat: een waarschuwing bij bewaren op dezelfde datum, geldige gegevens na het verwijderen van een speeldag met scores, en een app die weer start.
+  - De nieuwe vensters zijn gecontroleerd op de vijf breedtes, in licht en donker.
+- **Uitrol:**
+  - Eerst een volledige backup, dan een herinstallatie op de NAS door de gebruiker, en een controle van het overzicht Vandaag.
+  - README: bewaren, vervangen, verwijderen, de veilige modus en herstel.
+
+### Fase 2: De speelavond loopt door (M, 2–4 dagen)
+- **Bevindingen:** R-03, R-04, R-07, R-09, R-10 en R-23, plus de meldingen van deze stromen (R-18).
+- **Doel:** op de speelavond kan de organisator altijd een indeling, scorebladen en scores maken, en er worden geen verkeerde reservenamen of oude scores bewaard.
+- **Werk:**
+  1. **R-03:** `run_publication` bewaart geen reservenamen meer. Scorebladen toont "niet bewaard" zolang de velden afwijken van wat bewaard is (B3). Het genereren van scorebladen blijft de reservenamen eerst bewaren.
+  2. **R-04:**
+     - `fill_scorebladen` kopieert het blad "Tafel 1" voor tafel 5 en verder, met de afdrukinstellingen (`copy_worksheet`).
+     - De limiet van 4 tafels in `_load_pairings_history` en `fill_scorebladen` verdwijnt.
+     - Dit werkt met het bestaande sjabloon op de NAS. Dat sjabloon wordt niet vervangen, want de entrypoint vult alleen ontbrekende bestanden aan.
+  3. **R-07:** bij een onbekende reservenaam verschijnt een Nederlandse melding: de naam is geen geregistreerde speler, voeg die eerst toe in Beheer > Spelers (actief, niet in de pool) en bewaar dan opnieuw (B4). Er wordt niets bewaard. Het genereren van scorebladen stopt met dezelfde melding in plaats van een Engelse fout. De getypte naam blijft in het veld staan terwijl je de speler in Beheer toevoegt.
+  4. **R-09:**
+     - Een concept bewaart ook de serverwaarde van dat moment.
+     - Het concept wordt alleen teruggezet als die serverwaarde niet veranderd is. Anders verschijnt "Op een ander toestel is intussen … opgeslagen", met een keuze.
+     - Concepten vervallen na twee dagen.
+  5. **R-10:** het gemaakte scoreblad hoort bij een datum. Status en download volgen de gekozen speeldag.
+  6. **R-23:** opslaan met spellen zonder 101 punten vraagt één keer om bevestiging (B8).
+  7. **Meldingen:** geen voorvoegsel "ERROR:" meer, en Nederlandse teksten in Scorebladen en Scores invoeren.
+- **Tests:**
+  - pytest voor punt 1: publiceren schrijft nooit naar `reserve_assignments.csv`;
+  - pytest voor punt 2: 5 en 6 tafels geven 5 en 6 bladen met de juiste namen;
+  - pytest voor punt 3: een onbekende reservenaam geeft de Nederlandse melding en bewaart niets; na registratie van de speler lukt bewaren;
+  - pytest voor punt 5: de download hoort bij de gekozen datum;
+  - punt 4 en 6 met een Playwright-scenario met twee browsercontexten, zoals in de review.
+- **Acceptatie:**
+  - De reviewscenario's voor R-03, R-04, R-07, R-09, R-10 en R-23 geven het verwachte resultaat.
+  - De gebruiker controleert één keer in Excel het afdrukvoorbeeld van een scoreblad met 6 tafels.
+  - Scorebladen en Scores invoeren zijn gecontroleerd op de vijf breedtes, in licht en donker.
+- **Uitrol:** herinstallatie op de NAS. README: scorebladen voor meer dan 4 tafels, gasten en concepten.
+
+### Fase 3: Prijzen en namen kloppen (M–L, 3–5 dagen)
+- **Bevindingen:** R-17, R-05, R-06, R-12, R-14 en R-16.
+- **Doel:** prijzen hangen aan PlayerID's en veranderen niet meer door een hernoeming of een wijziging in de pool. Namen kunnen de app niet meer breken.
+- **Werk (de volgorde telt):**
+  1. **Alias toevoegen in Beheer:**
+     - nieuwe functie `registry_admin.add_player_alias`: atomisch, gevalideerd, en weigert botsingen;
+     - in het spelervenster een lijst "andere schrijfwijzen" met een invoerveld.
+
+     Dit wordt als eerste uitgerold.
+  2. **Aliassen op de NAS:** de gebruiker voegt de legacynamen toe die `diagnose_data.py` als "niet gevonden" toont, ook de drie die nu hardgecodeerd in de code staan. Dat gaat door tot de diagnose niets meer meldt.
+  3. **R-17 en R-05:**
+     - legacynamen lopen via `ReferenceAdapter` (naam of alias → PlayerID → huidige naam);
+     - de hardgecodeerde koppelingen en de heuristiek die het laatste woord weglaat, verdwijnen uit `_canonical_player`;
+     - namen die niet te koppelen zijn, blijven staan als oud-spelers.
+  4. **R-06:**
+     - Bij het afsluiten van een seizoen worden de prijzen berekend en als PlayerID's vastgelegd in `season_awards.csv` (B5). Dat is een optioneel bestand in de ID-versie: het wordt gevalideerd als het bestaat, en samen met `seasons.csv` geschreven via de helper uit Fase 1.
+     - De snapshot gebruikt de vastgelegde prijzen en rekent alleen voor seizoenen zonder vastgelegde prijzen.
+     - Zijn er al afgesloten tool-seizoenen, dan worden die eenmalig vastgelegd, nadat de gebruiker de uitkomst heeft gecontroleerd.
+  5. **R-12:**
+     - de dubbelcontrole voor nieuwe namen en hernoemingen negeert accenten, op dezelfde manier als de slug;
+     - een botsing tussen een alias en een slug geeft een waarschuwing in plaats van een exception.
+  6. **R-14:**
+     - nieuwe namen en hernoemingen met `<` of `>`, of die beginnen met `=`, `+`, `-` of `@`, worden geweigerd;
+     - de spelerslijst in het inline script wordt veilig ge-escaped (`<` wordt `<`).
+  7. **R-16:** de snapshot geeft elke rij in de tussenstand een vlag `eligible`, volgens dezelfde regel als `compute_tool_awards`. De site geeft alleen die rijen een medaille of de lantaarn (B6).
+- **Tests:**
+  - hernoemen met legacyprijzen houdt het aantal rijen in de Hall of Fame en de prijzen in het profiel gelijk;
+  - een wijziging in de pool na het afsluiten verandert de prijzen niet;
+  - een accentvariant van een bestaande naam wordt geweigerd;
+  - bij een botsing tussen alias en slug slaagt de snapshot toch;
+  - een naam met `</script>` wordt veilig getoond;
+  - de vlag `eligible` klopt voor reserves en voor het minimum aantal spellen;
+  - een snapshotvergelijking vóór en na stap 3, op een kopie met aliassen: Hall of Fame en profielen blijven gelijk, op bedoelde correcties na.
+- **Uitrol:**
+  - eerst stap 1 (beheer-app);
+  - dan stap 2, door de gebruiker;
+  - dan stap 3 tot en met 7. De publieke wijziging (R-16) gaat eerst naar de preview en pas na akkoord live.
+  - README: aliassen, vastgelegde prijzen en de regels voor namen.
+
+### Fase 4: Gebruiksgemak van de beheer-app (S–M, 1–2 dagen)
+- **Bevindingen:** R-11, R-13, R-25, R-27 en de rest van R-18.
+- **Werk:**
+  - **R-11:** het locatieveld krijgt een wisknop en is leeg na bewaren.
+  - **R-13:** heropenen mag zolang het nieuwe seizoen geen speeldagen heeft (B7).
+  - **R-25:**
+    - "3 reserves nodig" in plaats van "3 reserve nodig";
+    - een begrijpelijk label voor de score van een indeling;
+    - een bevestiging na het wijzigen van een locatie;
+    - geen dubbele escaping meer;
+    - Speeldag in twee kolommen vanaf ongeveer 992 px.
+  - **R-27:** `<main>` en een `<h1>` per tabblad.
+  - **R-18:**
+    - de publicatiecontrole maakt onderscheid tussen "lokale gegevens kloppen niet" en "GitHub is niet bereikbaar";
+    - de resterende Engelse teksten worden Nederlands, ook de tooltip van het datumveld.
+- **Tests en acceptatie:**
+  - pytest voor de regels van heropenen en voor de vertaling van foutmeldingen;
+  - een volledige GUI-review met `gui-responsive-review` op de vijf breedtes, in licht en donker;
+  - axe zonder overtredingen.
+- **Uitrol:** herinstallatie op de NAS; README bijwerken.
+
+### Fase 5: Publieke site (S, ½–1 dag)
+- **Bevindingen:** R-26, R-28.
+- **Werk:**
+  - het themascript in `<head>`, zoals in de beheer-app;
+  - `manifest.json` ophalen met `cache: "no-cache"`;
+  - een kleinere kop op mobiel;
+  - in de tussenstand de kolommen # en Speler sticky maken, of Voor en Tegen verbergen onder ongeveer 480 px.
+- **Acceptatie op de preview:**
+  - Lighthouse mobiel minstens 99 / 100 / 100;
+  - axe zonder overtredingen;
+  - geen overloop op 360–1280 px;
+  - het donkere thema flitst niet, ook niet met `app.js` geblokkeerd;
+  - de gebruiker geeft akkoord; daarna gaat het live.
+- Deze fase hangt van niets af en kan op elk moment.
+
+### Fase 6: Deployment en onderhoud (S–M, 1–2 dagen)
+- **Bevindingen:** R-21, R-22, R-29, R-30 en R-31.
+- **Werk:**
+  - **R-21:** een `concurrency`-groep voor `publish-mirror.yml`.
+  - **R-22:** een gebruiker zonder rootrechten in de `Dockerfile`, met dezelfde eigenaar als het NAS-volume, en een `HEALTHCHECK` (B9).
+  - **R-29:** een validatiecache in `ReferenceAdapter` per bestand (pad, wijzigingstijd, grootte).
+  - **R-30:** opruimen, telkens na controle dat niets het nog gebruikt. `rename_player.py` gaat naar `legacy/` of verdwijnt, met een README-aanpassing.
+  - **R-31:** de README nalopen op tegenstrijdigheden.
+- **Risico:** een gebruiker zonder rootrechten kan het schrijven naar het NAS-volume breken. Bepaal daarom eerst de eigenaar van de datamap op de NAS. Terugvallen kan met de vorige image en de vorige compose-instellingen.
+- **Uitrol:** backup, herinstallatie op de NAS door de gebruiker, en een controle dat bewaren nog werkt.
+
+## 5. Overzicht per bevinding
+
+| Bevinding | Ernst | Fase |
+|---|---|---|
+| R-01, R-02 | kritiek | 1 |
+| R-03, R-04, R-07 | hoog | 2 |
+| R-05, R-06 | hoog | 3 |
+| R-08 | hoog | 1 |
+| R-09, R-10 | middel | 2 |
+| R-11, R-13 | middel | 4 |
+| R-12, R-14, R-16, R-17 | middel | 3 |
+| R-15 | middel | 1 |
+| R-18 | middel | 1, 2 en 4 (per stroom) |
+| R-19, R-20 | middel | 0 |
+| R-21, R-22 | laag | 6 |
+| R-23 | laag | 2 |
+| R-24 | laag | 1 |
+| R-25, R-27 | laag | 4 |
+| R-26, R-28 | laag | 5 |
+| R-29, R-30, R-31 | laag | 6 (de README-delen van R-31 gebeuren per fase) |
+
+## 6. Planning en volgorde
+
+| Fase | Omvang | Richttijd | Uitrol |
+|---|---|---|---|
+| 0. Vangnetten en diagnose | S | ½–1 dag | merge en herinstallatie op de NAS (geen gedragswijziging) |
+| 1. Geen ongeldige gegevens meer | M–L | 3–5 dagen | backup, herinstallatie op de NAS |
+| 2. De speelavond loopt door | M | 2–4 dagen | herinstallatie op de NAS |
+| 3. Prijzen en namen kloppen | M–L | 3–5 dagen | in twee stappen; publieke delen via de preview |
+| 4. Gebruiksgemak van de beheer-app | S–M | 1–2 dagen | herinstallatie op de NAS |
+| 5. Publieke site | S | ½–1 dag | eerst de preview, dan live |
+| 6. Deployment en onderhoud | S–M | 1–2 dagen | backup, herinstallatie op de NAS |
+
+- **Volgorde:** 0 → 1 → 2 → 3 → 4 → 6. Fase 5 kan op elk moment. Fase 1 komt vóór Fase 2 en 3, omdat die de schrijfhelper uit Fase 1 hergebruiken.
+- **Stopmomenten:** na Fase 1 zijn de kritieke risico's weg; na Fase 2 zijn ook de blokkades op de speelavond weg. De rest kan rustig volgen.
+- **Totaal:** ongeveer 11–20 werkdagen. Daar komt nog wachttijd bij voor beslissingen, herinstallaties op de NAS en het toevoegen van aliassen door de gebruiker.
+
+## 7. Risico's
+
+- **Meerdere bestanden vervangen is niet in één keer atomisch.** Een stroomonderbreking tussen twee vervangingen kan een mengvorm geven. Dat risico wordt beperkt door:
+  - vooraf te valideren;
+  - een vaste volgorde van vervangen;
+  - de veilige modus;
+  - het herstelcommando.
+
+  Een journaal is alleen nodig als dit in de praktijk toch misgaat.
+- **De Hall of Fame verschuift als er aliassen ontbreken.** Daarom komen eerst de alias-UI en de aliassen (Fase 3, stap 1 en 2), en een snapshotvergelijking, voordat de code zonder heuristiek live gaat.
+- **Een gekopieerd scoreblad drukt anders af.** `copy_worksheet` neemt niet alle afdrukinstellingen over. Daarom controleert de gebruiker het afdrukvoorbeeld.
+- **Een container zonder rootrechten:** zie Fase 6.
+- **Vastgepinde versies verouderen.** Upgrades gebeuren bewust: met een groene CI-run en een korte controle van de UI.
+
+## 8. Voortgang
+
+| Fase | Status | Datum | Branch/commit | Opmerking |
+|---|---|---|---|---|
+| Beslispunten | klaar | 2026-12-03 | `feature/review` | B1–B9 genomen; B4 wijkt af van de aanbeveling |
+| 0 | open | | | |
+| 1 | open | | | |
+| 2 | open | | | |
+| 3 | open | | | |
+| 4 | open | | | |
+| 5 | open | | | |
+| 6 | open | | | |
