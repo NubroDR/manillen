@@ -20,6 +20,20 @@ _MONTHS = (
 )
 
 
+def script_json(value):
+    """JSON for inside an inline ``<script>``: ``<``, ``>`` and ``&`` escaped.
+
+    A name such as ``</script>`` then cannot end the script (review R-14);
+    ``JSON.parse`` and JavaScript read the escapes as the same characters.
+    """
+    return (
+        json.dumps(value, ensure_ascii=False)
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("&", "\\u0026")
+    )
+
+
 def public_site_url(environ=None):
     """URL of the public site, or None when it cannot be determined.
 

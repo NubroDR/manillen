@@ -93,7 +93,7 @@ def test_clean_id_store_reports_nothing_and_changes_no_file(tmp_path):
                                  "versioned": True, "version": "v_test123"}
     for key in ("duplicate_tables", "scores_without_playday", "accent_groups",
                 "unsafe_names", "unresolved_legacy_names", "legacy_names_outside_pool",
-                "closed_seasons", "games_without_101"):
+                "closed_seasons", "games_without_101", "award_names_changing"):
         assert result[key] == [], key
     day = result["reserves"][0]
     assert day["assigned"] == [("RESERVE:1", "Oud Lid")]
@@ -188,6 +188,34 @@ def test_legacy_store_uses_names_and_flags_a_reserve_who_also_played(tmp_path):
         "Anna Proef speelt deze dag ook als gewone speler",
     ]
     assert _hashes(tmp_path) == before
+
+
+def test_award_names_that_fase_3_links_differently_are_listed(tmp_path, capsys):
+    """Gate for Fase 3 step 3: compare today's name rule with the registry."""
+    root = _id_store(tmp_path, **{"player_aliases.csv": [
+        {"Alias": "Eva Vroeger", "PlayerID": "plr_xyz23", "Source": "rename"},
+    ]})
+    _write_csv(root / "seasons_history.csv",
+               ["Season", "SeasonNumber", "Pool", "Gold", "Silver", "Bronze", "RedLantern"],
+               [{"Season": "2019-2020", "SeasonNumber": "1", "Pool": "12",
+                 "Gold": "Anna Proef", "Silver": "Bram Proef B", "Bronze": "Eva Vroeger",
+                 "RedLantern": "Dirk Proef"}])
+
+    result = diagnose(root)
+
+    assert result["award_names_changing"] == [
+        ("Bram Proef B", "Bram Proef", "Bram Proef B", ["2019-2020"]),
+        # Today's rule drops the last word, so the old name became "Eva".
+        ("Eva Vroeger", "Eva", "Eva Proef", ["2019-2020"]),
+    ]
+    assert main(["--data-dir", str(root), "--alleen-aantallen"]) == 1
+    output = capsys.readouterr().out
+    assert "10. Oude prijsnamen die na Fase 3 anders gekoppeld worden: 2" in output
+    assert "Bram" not in output
+    main(["--data-dir", str(root)])
+    output = capsys.readouterr().out
+    assert "Bram Proef B: nu bij Bram Proef, straks een oud-speler zonder registratie" in output
+    assert "Eva Vroeger: nu als oud-speler Eva, straks bij Eva Proef" in output
 
 
 def test_counts_only_report_contains_no_names(tmp_path, capsys):

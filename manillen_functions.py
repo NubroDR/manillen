@@ -1,4 +1,5 @@
 import csv
+import re
 import shutil
 from collections import defaultdict
 from copy import copy
@@ -6,7 +7,7 @@ from datetime import date
 from pathlib import Path
 
 from openpyxl import load_workbook
-from openpyxl.styles import PatternFill
+from openpyxl.styles import Color, PatternFill
 
 from data_paths import DATA_DIR
 from manillen_core.reference_adapter import ReferenceAdapter
@@ -227,6 +228,47 @@ def scoreblad_file_for_date(play_date, output_dir, generated=None):
     return str(path) if path.exists() else None
 
 
+# Title colours for tables beyond the template: the theme accents (4-9) at
+# the template's tint first, then lighter; colours already used are skipped.
+_TITLE_TINTS = (0.3999755851924192, 0.7999816888943144, 0.5999938962981048)
+
+
+def _title_colour_key(colour):
+    if colour.type == 'theme':
+        return ('theme', colour.theme, round(colour.tint or 0, 3))
+    return (colour.type, colour.rgb if colour.type == 'rgb' else colour.indexed, 0)
+
+
+def _title_cells(sheet):
+    """The cells of the title (the merged range containing A1, else A1)."""
+    for merged in sheet.merged_cells.ranges:
+        if 'A1' in merged:
+            return [sheet.cell(row, column) for row, column in merged.cells]
+    return [sheet['A1']]
+
+
+def _number_title(workbook, sheet, number):
+    """Give the copied title row its own table number and colour (R-04)."""
+    title = sheet['A1'].value
+    if isinstance(title, str) and re.search(r'\d+', title):
+        sheet['A1'].value = re.sub(r'\d+', str(number), title, count=1)
+    fill = sheet['A1'].fill
+    if fill.fill_type != 'solid':
+        return
+    used = {
+        _title_colour_key(other['A1'].fill.fgColor)
+        for other in workbook.worksheets
+        if other is not sheet and other['A1'].fill.fill_type == 'solid'
+    }
+    candidates = [Color(theme=theme, tint=tint) for tint in _TITLE_TINTS for theme in range(4, 10)]
+    free = [colour for colour in candidates if _title_colour_key(colour) not in used]
+    colour = free[0] if free else candidates[number % len(candidates)]
+    new_fill = PatternFill(fill_type='solid', fgColor=colour, bgColor=copy(fill.bgColor))
+    for cell in _title_cells(sheet):
+        if cell.fill.fill_type == 'solid':
+            cell.fill = copy(new_fill)
+
+
 def _add_table_sheet(workbook, number):
     """Copy the template sheet 'Tafel 1' for table ``number`` (review R-04).
 
@@ -252,6 +294,7 @@ def _add_table_sheet(workbook, number):
             sheet.conditional_formatting.add(str(formatting.sqref), copy(rule))
     for validation in source.data_validations.dataValidation:
         sheet.add_data_validation(copy(validation))
+    _number_title(workbook, sheet, number)
     return sheet
 
 

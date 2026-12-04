@@ -2,6 +2,7 @@
 
 import re
 import secrets
+import unicodedata
 
 
 ID_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
@@ -16,6 +17,21 @@ _RESERVE_REFERENCE = re.compile(
 def normalize_reference_name(value):
     """Normalize spaces and case for exact, non-fuzzy reference matching."""
     return " ".join(str(value or "").split()).casefold()
+
+
+def name_key(value):
+    """The key two names share when they would get the same profile link.
+
+    Accents, case, spaces and punctuation are ignored ("René-Smet" and
+    "rene smet" share ``rene-smet``). The public site builds its profile slug
+    from this key; the beheer-app refuses a new name or alias whose key is
+    already used by another player (review R-12). This is not used to look
+    names up: lookups stay exact (``normalize_reference_name``).
+    """
+    text = unicodedata.normalize("NFKD", " ".join(str(value or "").split()))
+    text = "".join(ch for ch in text if not unicodedata.combining(ch))
+    text = text.casefold().replace("&", " and ")
+    return re.sub(r"[^a-z0-9]+", "-", text).strip("-")
 
 
 def is_reserve_reference(value):

@@ -4,8 +4,7 @@ import argparse
 import csv
 import hashlib
 import json
-import re
-import unicodedata
+import logging
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
@@ -32,10 +31,12 @@ from manillen_core.profile_helpers import (
     standing_position,
 )
 from manillen_core.reference_adapter import ReferenceAdapter
-from manillen_core.reference_helpers import is_reserve_reference
+from manillen_core.reference_helpers import is_reserve_reference, name_key
 from manillen_core.season_helpers import (
     MIN_GAMES_FOR_AWARD,
     compute_closed_season_awards,
+    is_award_eligible,
+    load_fixed_season_awards,
     compute_hall_of_fame,
     load_legacy_seasons,
     load_seasons,
@@ -43,17 +44,16 @@ from manillen_core.season_helpers import (
 )
 
 
+LOGGER = logging.getLogger(__name__)
+
+
 def _season_key(season):
     return quote(str(season), safe="-_.~")
 
 
 def _player_slug(name):
-    candidate = unicodedata.normalize("NFKD", str(name).strip())
-    candidate = "".join(ch for ch in candidate if not unicodedata.combining(ch))
-    candidate = candidate.casefold().replace("&", " and ")
-    candidate = re.sub(r"[^a-z0-9]+", "-", candidate)
-    candidate = candidate.strip("-")
-    return candidate or "speler"
+    # The beheer-app refuses names whose key another player uses (R-12).
+    return name_key(name) or "speler"
 
 
 def _team_players(value):
@@ -171,7 +171,8 @@ def _player_profile(
     }
 
 
-def _standings_rows(rows):
+def _standings_rows(rows, pool_players):
+    """Standings for the site; ``eligible`` marks who can get a medal (R-16)."""
     return [
         {
             "player": row["player"],
@@ -180,6 +181,7 @@ def _standings_rows(rows):
             "pointsFor": row["points_for"],
             "pointsAgainst": row["points_against"],
             "pointDiff": row["point_diff"],
+            "eligible": is_award_eligible(row, pool_players, MIN_GAMES_FOR_AWARD),
         }
         for row in rows
     ]
@@ -206,6 +208,7 @@ def _season_snapshot(
     all_history,
     all_scores,
     assignments,
+    pool_players=(),
 ):
     season_history = (
         all_history
@@ -262,7 +265,7 @@ def _season_snapshot(
                 for player in record["Players"]
             }),
             "tables": tables,
-            "standings": _standings_rows(day_standings),
+            "standings": _standings_rows(day_standings, pool_players),
         })
 
     season_scores = [
@@ -302,7 +305,7 @@ def _season_snapshot(
             season=season,
             history_filename=str(history_path),
             reserve_assignments_filename=str(assignments_path),
-        )),
+        ), pool_players),
         "playdays": playdays,
         "scores": season_scores,
         "legacyPlaydays": [],
@@ -361,6 +364,11 @@ def build_snapshot(data_dir):
         players,
         MIN_GAMES_FOR_AWARD,
     ))
+    # Awards fixed when the season was closed win over a new computation with
+    # today's pool (review R-06); only seasons without them are computed.
+    for label, awards in load_fixed_season_awards(seasons_path, adapter).items():
+        if label in tool_awards:
+            tool_awards[label] = awards
     season_payloads = {}
     season_index = []
     for label in sorted(
@@ -390,6 +398,7 @@ def build_snapshot(data_dir):
             all_history,
             all_scores,
             assignments,
+            players,
         )
         if legacy:
             payload["legacyPlaydays"] = [
@@ -448,6 +457,7 @@ def build_snapshot(data_dir):
         all_history,
         all_scores,
         assignments,
+        players,
     )
     all_season_payload["awards"] = {
         field: "" for field in ("Gold", "Silver", "Bronze", "RedLantern")
@@ -561,7 +571,13 @@ def build_snapshot(data_dir):
         if any(owner != profile_key for owner in owners) or (
             route_owner.get(alias_slug, profile_key) != profile_key
         ):
-            raise ValueError(f"Player profile slug collision: {alias_slug}")
+            # An older alias with another player's link (R-12): that link
+            # keeps going to the other player; publishing goes on.
+            LOGGER.warning(
+                "Player profile link %s belongs to another player; alias route skipped.",
+                alias_slug,
+            )
+            continue
         profile_routes[alias_slug] = route
         if alias_slug != route:
             files[f"players/{alias_slug}.json"] = files[f"players/{route}.json"]

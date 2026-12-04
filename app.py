@@ -35,6 +35,7 @@ from manillen_core.admin_helpers import (
     long_date_label,
     public_site_url,
     publication_state,
+    script_json,
 )
 from manillen_core.data_helpers import (
     load_pairing_history,
@@ -45,6 +46,7 @@ from manillen_core import registry_admin
 from manillen_core.reference_adapter import ReferenceAdapter
 from manillen_core.season_helpers import (
     append_season_and_close_current,
+    compute_tool_awards,
     ensure_season_data,
     get_active_season,
     load_legacy_seasons,
@@ -221,8 +223,8 @@ def _js_input(name, value):
     """onclick code that sends ``value`` to the Shiny input ``name`` as an event.
 
     Plain buttons keep working when an output re-renders them, unlike action
-    buttons whose click count would reset. Only fixed tab names and ISO dates
-    are passed; htmltools escapes the attribute.
+    buttons whose click count would reset. The value is JSON-encoded and
+    htmltools escapes the attribute, so a stored name is passed safely.
     """
     return (
         f"window.Shiny && window.Shiny.setInputValue("
@@ -613,8 +615,9 @@ def _player_name(name, reserve=False):
 def player_selector(player_names, selected=None):
         """Render the client-side typeahead selector for the new-day workflow."""
         selected = selected if selected is not None else []
-        player_data = json.dumps(list(player_names), ensure_ascii=False)
-        selected_data = json.dumps(list(selected), ensure_ascii=False)
+        # Escaped JSON: a stored name cannot end this script (review R-14).
+        player_data = script_json(list(player_names))
+        selected_data = script_json(list(selected))
         script = f"""
         (() => {{
             const allPlayers = {player_data};
@@ -777,6 +780,43 @@ def _admin_players():
         ui.p(f"{pool} spelers in de pool, {len(rows)} in totaal.", class_="playday-meta"),
         ui.tags.ul(*items, class_="admin-list"),
     )
+
+
+ALIAS_SOURCE_LABELS = {
+    "beheer": "toegevoegd in Beheer",
+    "rename": "vroegere naam",
+}
+
+
+def _alias_list(player_id):
+    """The other spellings of a player, inside the player dialog (Fase 3)."""
+    aliases = registry_admin.list_player_aliases(DATA_DIR).get(player_id, [])
+    if not aliases:
+        return ui.p("Nog geen andere schrijfwijzen.", class_="playday-meta")
+    items = []
+    for item in aliases:
+        actions = []
+        if item["removable"]:
+            actions.append(ui.tags.button(
+                "Verwijder",
+                type="button",
+                class_="btn danger-button",
+                aria_label=f"Verwijder {item['alias']}",
+                onclick=_js_input("remove_alias", item["alias"]),
+            ))
+        items.append(ui.tags.li(
+            ui.div(
+                ui.strong(item["alias"]),
+                ui.span(
+                    ALIAS_SOURCE_LABELS.get(item["source"], "uit de oude gegevens"),
+                    class_="playday-meta",
+                ),
+                class_="playday-info",
+            ),
+            *actions,
+            class_="registry-row",
+        ))
+    return ui.tags.ul(*items, class_="alias-list")
 
 
 def _admin_locations():
@@ -1072,6 +1112,7 @@ def server(input: Inputs, output: Outputs, session: Session):
     registry_message = reactive.Value[tuple[str, str] | None](None)
     editing = reactive.Value[tuple[str, str] | None](None)
     pending_location = reactive.Value[str | None](None)
+    alias_message = reactive.Value[tuple[str, str] | None](None)
 
     @reactive.extended_task
     async def publication_check(site_url, data_dir):
@@ -1250,6 +1291,7 @@ def server(input: Inputs, output: Outputs, session: Session):
         if row is None:
             return
         editing.set(("player", player_id))
+        alias_message.set(None)
         ui.modal_show(ui.modal(
             ui.h4(f"Speler {row['name']}"),
             ui.input_text("edit_name", "Naam", value=row["name"]),
@@ -1261,10 +1303,78 @@ def server(input: Inputs, output: Outputs, session: Session):
                 "de oude naam blijft werken als verwijzing en in oude profiellinks.",
                 class_="playday-meta",
             ),
+            ui.div(
+                ui.h5("Andere schrijfwijzen"),
+                ui.p(
+                    "Een andere schrijfwijze, bijvoorbeeld een oude naam in de prijzenlijst, "
+                    "wordt herkend als deze speler. Toevoegen en verwijderen wordt meteen bewaard.",
+                    class_="playday-meta",
+                ),
+                ui.output_ui("alias_list"),
+                ui.div(
+                    ui.input_text("new_alias", "Schrijfwijze toevoegen", placeholder="Andere schrijfwijze"),
+                    ui.input_action_button("add_alias", "Toevoegen", class_="secondary-button"),
+                    class_="alias-add",
+                ),
+                ui.output_ui("alias_status"),
+                class_="alias-section",
+            ),
             edit_buttons(),
             easy_close=False,
             footer=None,
         ))
+
+    @render.ui
+    def alias_list():
+        registry_refresh()
+        target = editing()
+        if not target or target[0] != "player":
+            return ui.HTML("")
+        return _alias_list(target[1])
+
+    @render.ui
+    def alias_status():
+        message = alias_message()
+        if not message:
+            return ui.HTML("")
+        kind, text = message
+        return ui.div(
+            text, class_=f"status {'error-status' if kind == 'error' else ''}", role="status",
+        )
+
+    def alias_changed(message):
+        alias_message.set(("success", message))
+        _refresh_references()
+        registry_refresh.set(registry_refresh() + 1)
+        history_refresh.set(history_refresh() + 1)
+
+    @reactive.effect
+    @reactive.event(input.add_alias)
+    def add_alias():
+        target = editing()
+        if not target or target[0] != "player":
+            return
+        try:
+            alias = registry_admin.add_player_alias(target[1], input.new_alias(), DATA_DIR)
+        except (registry_admin.RegistryError, ValueError, OSError) as error:
+            alias_message.set(("error", f"Niet toegevoegd: {_error_message(error)}"))
+            return
+        ui.update_text("new_alias", value="")
+        alias_changed(f"'{alias}' is toegevoegd.")
+
+    @reactive.effect
+    @reactive.event(input.remove_alias)
+    def remove_alias():
+        target = editing()
+        alias = input.remove_alias()
+        if not target or target[0] != "player" or not alias:
+            return
+        try:
+            registry_admin.remove_player_alias(target[1], alias, DATA_DIR)
+        except (registry_admin.RegistryError, ValueError, OSError) as error:
+            alias_message.set(("error", f"Niet verwijderd: {_error_message(error)}"))
+            return
+        alias_changed(f"'{alias}' is verwijderd.")
 
     @reactive.effect
     @reactive.event(input.edit_location)
@@ -1556,7 +1666,7 @@ def server(input: Inputs, output: Outputs, session: Session):
                         ui.tags.tbody(*[
                             ui.tags.tr(
                                 ui.tags.td(str(index + 1)),
-                                ui.tags.td(html.escape(row["player"])),
+                                ui.tags.td(row["player"]),
                                 ui.tags.td(str(row["wins"])),
                                 ui.tags.td(str(row["games_played"])),
                                 ui.tags.td(str(row["point_diff"])),
@@ -1571,10 +1681,33 @@ def server(input: Inputs, output: Outputs, session: Session):
                 else ui.p("Nog geen scores voor dit seizoen.")
             )
             suggested = next_season_values(SEASONS_FILE)
+            # The same rule as at closing: pool players with enough games,
+            # without reserve games (review R-06, decision B5).
+            awards = compute_tool_awards(
+                compute_standings(
+                    str(SCORES_FILE), season=active["Season"], history_filename=str(HISTORY_FILE),
+                ),
+                REFERENCE_ADAPTER.player_pool(),
+            )
+            award_labels = (("Gold", "goud"), ("Silver", "zilver"), ("Bronze", "brons"),
+                            ("RedLantern", "rode lantaarn"))
+            award_text = ", ".join(
+                f"{label}: {awards[field]}" for field, label in award_labels if awards.get(field)
+            )
             ui.modal_show(ui.modal(
                 ui.h4(f"Seizoen {active['Season']} afsluiten?"),
                 ui.p("Controleer de eindstand. Na bevestiging wordt het volgende seizoen actief."),
                 preview,
+                ui.p(
+                    (
+                        f"Deze prijzen worden vastgelegd en veranderen daarna niet meer: {award_text}."
+                        if registry_admin.is_available(DATA_DIR) else
+                        f"Prijzen volgens de huidige pool: {award_text}."
+                    )
+                    if award_text else
+                    "Er zijn geen prijzen: nog geen poolspeler heeft genoeg spellen.",
+                    class_="season-awards-preview",
+                ),
                 ui.input_text(
                     "new_season_label",
                     "Naam van het nieuwe seizoen",

@@ -36,7 +36,13 @@ def _tables(count):
     return tables
 
 
-@pytest.mark.parametrize("count", [5, 6])
+def _title_colour(sheet):
+    assert sheet["A1"].fill.fill_type == "solid"
+    colour = sheet["A1"].fill.fgColor
+    return (colour.type, colour.rgb if colour.type == "rgb" else colour.theme, round(colour.tint, 3))
+
+
+@pytest.mark.parametrize("count", [5, 6, 8])
 def test_scorebladen_for_more_than_four_tables(tmp_path, count):
     """R-04: the template has four sheets; extra tables get a copy of Tafel 1."""
     template = tmp_path / "Scorebladen.xlsx"
@@ -54,6 +60,13 @@ def test_scorebladen_for_more_than_four_tables(tmp_path, count):
     workbook = load_workbook(output)
     assert workbook.sheetnames == [f"Tafel {n}" for n in range(1, count + 1)]
     original = workbook["Tafel 1"]
+    # The merged title A1:W1 shows the table number and has its own colour
+    # (Excel shows a merged range with the format of A1).
+    colours = [_title_colour(workbook[f"Tafel {n}"]) for n in range(1, count + 1)]
+    assert len(set(colours)) == count
+    for number in range(1, count + 1):
+        sheet = workbook[f"Tafel {number}"]
+        assert sheet["A1"].value == f"TAFEL {number}"
     for number in range(1, count + 1):
         sheet = workbook[f"Tafel {number}"]
         names = [sheet[cell].value for cell in ("B10", "B19", "E10", "E19")]
