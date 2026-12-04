@@ -8,11 +8,13 @@ from pathlib import Path
 try:
     from .data_helpers import DEFAULT_SEASON, load_pairing_records
     from .reference_adapter import ReferenceAdapter
+    from .reference_helpers import normalize_reference_name
     from .safe_write import read_csv_rows, replace_csv_files, version_directory
     from .score_helpers import compute_standings, load_scores
 except ImportError:
     from data_helpers import DEFAULT_SEASON, load_pairing_records
     from reference_adapter import ReferenceAdapter
+    from reference_helpers import normalize_reference_name
     from safe_write import read_csv_rows, replace_csv_files, version_directory
     from score_helpers import compute_standings, load_scores
 
@@ -250,24 +252,29 @@ def scores_for_season(scores_path, history_path, season_label):
     return [row for row in load_scores(scores_path) if row["Date"] in dates]
 
 
-def _canonical_player(name, pool_names):
+def legacy_player_name(name, reference_adapter=None):
+    """Return today's name for a player name from the legacy award files.
+
+    The registry decides (review R-05, R-17): a player name or alias leads to
+    the PlayerID and so to the current name, also after a rename. A name the
+    registry does not know stays as written, as a former player; nothing is
+    guessed. Without an ID version only the exact name (case and spaces
+    ignored) of a known player is matched.
+    """
     clean = " ".join(str(name).split())
-    pool_by_fold = {player.casefold(): player for player in pool_names}
-    if clean.casefold() in pool_by_fold:
-        return pool_by_fold[clean.casefold()]
-    if clean.casefold() == "fred g" and "frederik" in pool_by_fold:
-        return pool_by_fold["frederik"]
-    if clean.casefold() == "jp":
-        return pool_by_fold.get("j.-p.", clean)
-    shortened = clean.rsplit(" ", 1)[0] if " " in clean else clean
-    if shortened.casefold() in pool_by_fold:
-        return pool_by_fold[shortened.casefold()]
-    if clean.endswith(" B") and shortened.casefold() == "johan":
-        return pool_by_fold.get("johan", shortened)
-    return shortened if shortened != clean else clean
+    if not clean or reference_adapter is None:
+        return clean
+    if reference_adapter.is_versioned:
+        player_id = reference_adapter.find_player_id(clean)
+        return reference_adapter.player_name(player_id) if player_id else clean
+    known = {
+        normalize_reference_name(player): player
+        for player in reference_adapter.active_players()
+    }
+    return known.get(normalize_reference_name(clean), clean)
 
 
-def load_legacy_seasons(seasons_path, playdays_path=None, pool_players=None):
+def load_legacy_seasons(seasons_path, playdays_path=None, reference_adapter=None):
     path = Path(seasons_path)
     playdays_by_season = {}
     if playdays_path and Path(playdays_path).exists():
@@ -288,10 +295,10 @@ def load_legacy_seasons(seasons_path, playdays_path=None, pool_players=None):
                 field: (row.get(field) or "").strip()
                 for field in AWARD_FIELDS
             }
-            if pool_players is not None:
+            if reference_adapter is not None:
                 awards = {
                     field: " | ".join(
-                        _canonical_player(name.strip(), pool_players)
+                        legacy_player_name(name, reference_adapter)
                         for name in awards[field].split("|")
                         if name.strip()
                     )
@@ -326,7 +333,7 @@ def load_season_playdays(history_path, season_label, reference_adapter=None):
     ]
 
 
-def compute_legacy_hall_of_fame(seasons_path, pool_players):
+def compute_legacy_hall_of_fame(seasons_path, pool_players, reference_adapter=None):
     pool_players = list(dict.fromkeys(str(name).strip() for name in pool_players if str(name).strip()))
     totals = {
         name: {"Gold": 0, "Silver": 0, "Bronze": 0, "RedLantern": 0}
@@ -337,7 +344,7 @@ def compute_legacy_hall_of_fame(seasons_path, pool_players):
             for legacy_name in season[field].split("|"):
                 legacy_name = legacy_name.strip()
                 if legacy_name:
-                    name = _canonical_player(legacy_name, pool_players)
+                    name = legacy_player_name(legacy_name, reference_adapter)
                     totals.setdefault(name, {award: 0 for award in AWARD_FIELDS})
                     totals[name][field] += 1
     return totals
@@ -396,9 +403,13 @@ def compute_closed_season_awards(
     return result
 
 
-def compute_hall_of_fame(pool_players, legacy_seasons_path, tool_seasons=()):
+def compute_hall_of_fame(
+    pool_players, legacy_seasons_path, tool_seasons=(), reference_adapter=None
+):
     pool_players = list(dict.fromkeys(str(name).strip() for name in pool_players if str(name).strip()))
-    totals = compute_legacy_hall_of_fame(legacy_seasons_path, pool_players)
+    totals = compute_legacy_hall_of_fame(
+        legacy_seasons_path, pool_players, reference_adapter
+    )
     for season, awards in tool_seasons:
         for field in AWARD_FIELDS:
             name = awards.get(field)

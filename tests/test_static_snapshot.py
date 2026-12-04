@@ -138,8 +138,8 @@ def make_snapshot_fixture(data_dir):
             "Pool": "22",
             "Gold": "José B",
             "Silver": "Fred G",
-            "Bronze": "Gilbert W | Matthias S",
-            "RedLantern": "Zoë DR",
+            "Bronze": "Gilbert | Matthias",
+            "RedLantern": "Zoë",
         }],
     )
     write_csv(
