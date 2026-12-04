@@ -7,12 +7,11 @@ so a new name may not equal another player's name or alias.
 """
 
 import csv
-import os
-import tempfile
 from pathlib import Path
 
 from data_paths import DATA_DIR, active_data_dir
-from versioned_data import VERSIONED_SCHEMAS, validate_version_directory
+from versioned_data import VERSIONED_SCHEMAS
+from manillen_core.safe_write import replace_csv_files
 from manillen_core.reference_helpers import (
     generate_reference_id,
     is_reserve_reference,
@@ -55,28 +54,11 @@ def _read(directory, filename):
 
 
 def _write_validated(directory, changes):
-    """Replace files atomically; restore them all if the version stops validating."""
-    previous = {name: (directory / name).read_bytes() for name in changes}
-    try:
-        for filename, rows in changes.items():
-            fieldnames = VERSIONED_SCHEMAS[filename]
-            handle, temp_name = tempfile.mkstemp(
-                prefix=f".{filename}.", suffix=".tmp", dir=directory
-            )
-            try:
-                with os.fdopen(handle, "w", encoding="utf-8", newline="") as file:
-                    writer = csv.DictWriter(file, fieldnames=fieldnames)
-                    writer.writeheader()
-                    writer.writerows({key: row[key] for key in fieldnames} for row in rows)
-                os.replace(temp_name, directory / filename)
-            finally:
-                if os.path.exists(temp_name):
-                    os.unlink(temp_name)
-        validate_version_directory(directory)
-    except Exception:
-        for filename, content in previous.items():
-            (directory / filename).write_bytes(content)
-        raise
+    """Validate the new version first, then replace the files all-or-nothing."""
+    replace_csv_files({
+        Path(directory) / filename: (VERSIONED_SCHEMAS[filename], rows)
+        for filename, rows in changes.items()
+    })
 
 
 def _clean_name(name, label):

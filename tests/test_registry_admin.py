@@ -98,6 +98,9 @@ def test_locations_add_rename_deactivate_and_ensure(store):
 
 
 def test_unknown_location_changes_nothing_before_a_playday_is_saved(store):
+    # One reserve per table: two reserves at a table is invalid data and is
+    # refused before anything is written.
+    registry_admin.add_player("Carla", data_root=store)
     directory = active_data_dir(store)
     before = {
         name: (directory / name).read_bytes()
@@ -105,7 +108,7 @@ def test_unknown_location_changes_nothing_before_a_playday_is_saved(store):
     }
     with pytest.raises(ValueError, match="Unknown location"):
         update_pairs_in_csv(
-            [("Alice", "Bob", "Reserve 1", "Reserve 2")],
+            [("Alice", "Bob", "Carla", "Reserve 1")],
             str(directory / "pairings.csv"),
             history_filename=str(directory / "pairings_history.csv"),
             play_date="2026-12-12",
@@ -116,7 +119,7 @@ def test_unknown_location_changes_nothing_before_a_playday_is_saved(store):
 
     registry_admin.ensure_location("Onbekende zaal", data_root=store)
     update_pairs_in_csv(
-        [("Alice", "Bob", "Reserve 1", "Reserve 2")],
+        [("Alice", "Bob", "Carla", "Reserve 1")],
         str(directory / "pairings.csv"),
         history_filename=str(directory / "pairings_history.csv"),
         play_date="2026-12-12",

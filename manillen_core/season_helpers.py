@@ -3,14 +3,15 @@
 import csv
 import os
 import shutil
-import tempfile
 from pathlib import Path
 
 try:
     from .data_helpers import DEFAULT_SEASON, load_pairing_records
+    from .safe_write import replace_csv_files
     from .score_helpers import compute_standings, load_scores
 except ImportError:
     from data_helpers import DEFAULT_SEASON, load_pairing_records
+    from safe_write import replace_csv_files
     from score_helpers import compute_standings, load_scores
 
 
@@ -23,30 +24,8 @@ HALL_OF_FAME_CHECK_FILE = "hall_of_fame_check.csv"
 
 
 def _atomic_write_csv(path, fieldnames, rows):
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp_path = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            "w",
-            encoding="utf-8",
-            newline="",
-            dir=path.parent,
-            prefix=f".{path.name}.",
-            suffix=".tmp",
-            delete=False,
-        ) as file:
-            temp_path = Path(file.name)
-            writer = csv.DictWriter(file, fieldnames=fieldnames)
-            writer.writeheader()
-            writer.writerows(rows)
-            file.flush()
-            os.fsync(file.fileno())
-        temp_path.replace(path)
-    except Exception:
-        if temp_path is not None:
-            temp_path.unlink(missing_ok=True)
-        raise
+    """Replace one CSV file; in an ID version only when the result is valid."""
+    replace_csv_files({Path(path): (list(fieldnames), rows)})
 
 
 def _ensure_preseason_backup(history_path):
