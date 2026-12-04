@@ -4,6 +4,7 @@ from pathlib import Path
 
 from data_paths import DATA_DIR
 from manillen_core.reference_adapter import ReferenceAdapter
+from manillen_core.safe_write import replace_csv_files
 from manillen_core.score_helpers import (
     compute_standings as _compute_standings,
     is_valid_game_score,
@@ -137,11 +138,7 @@ def save_scores(play_date, table, game_scores, scores_filename=str(DATA_DIR / "s
                 rows.append({header: row.get(header, "") for header in SCORES_HEADER})
     rows.extend(new_rows)
     rows.sort(key=lambda row: (row["Date"], int(row["Table"]), int(row["Game"])))
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="") as file:
-        writer = csv.DictWriter(file, fieldnames=SCORES_HEADER)
-        writer.writeheader()
-        writer.writerows(rows)
+    replace_csv_files({path: (SCORES_HEADER, rows)})
 
     return str(path)
 
@@ -209,11 +206,7 @@ def save_game_scores(
             ]
     rows.extend(new_rows)
     rows.sort(key=lambda row: (row["Date"], int(row["Table"]), int(row["Game"])))
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="") as file:
-        writer = csv.DictWriter(file, fieldnames=SCORES_HEADER)
-        writer.writeheader()
-        writer.writerows(rows)
+    replace_csv_files({path: (SCORES_HEADER, rows)})
     return str(path)
 
 

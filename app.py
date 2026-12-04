@@ -8,9 +8,14 @@ from pathlib import Path
 from shiny import App, Inputs, Outputs, Session, reactive, render, ui
 
 from data_paths import DATA_DIR, active_data_dir, data_path
+from manillen_core.data_problems import REPAIRABLE, dutch_error, explain_data_problem
+from manillen_core.playday_admin import (
+    delete_playday,
+    describe_existing_playday,
+    playday_summary,
+)
 from manillen_functions import (
     create_player_pool,
-    delete_pairings_by_date,
     set_playday_location,
     fill_scorebladen_from_history,
     load_pair_counts,
@@ -58,19 +63,27 @@ from github_publish import GitHubPublishError, trigger_mirror_workflow
 
 
 BASE_DIR = Path(__file__).resolve().parent
-ACTIVE_DATA_DIR = active_data_dir(DATA_DIR)
-REFERENCE_ADAPTER = ReferenceAdapter(DATA_DIR)
-CSV_PAIRINGS = data_path("pairings.csv", DATA_DIR)
-HISTORY_FILE = data_path("pairings_history.csv", DATA_DIR)
 SCOREBLAD_TEMPLATE = DATA_DIR / "Scorebladen.xlsx"
 SCOREBLAD_OUTPUT_DIR = DATA_DIR / "Scorebladen"
-SCORES_FILE = data_path("scores_history.csv", DATA_DIR)
-SEASONS_FILE = data_path("seasons.csv", DATA_DIR)
 LEGACY_SEASONS_FILE = DATA_DIR / "seasons_history.csv"
 LEGACY_PLAYDAYS_FILE = DATA_DIR / "seasons_playdays_legacy.csv"
-RESERVE_ASSIGNMENTS_FILE = data_path("reserve_assignments.csv", DATA_DIR)
-if ACTIVE_DATA_DIR == DATA_DIR:
-    ensure_season_data(DATA_DIR)
+# Safe mode (review R-08): invalid data must not stop the container. The app
+# then serves only a Dutch maintenance page and offers no write actions.
+STARTUP_PROBLEM = None
+try:
+    ACTIVE_DATA_DIR = active_data_dir(DATA_DIR)
+    REFERENCE_ADAPTER = ReferenceAdapter(DATA_DIR)
+    CSV_PAIRINGS = data_path("pairings.csv", DATA_DIR)
+    HISTORY_FILE = data_path("pairings_history.csv", DATA_DIR)
+    SCORES_FILE = data_path("scores_history.csv", DATA_DIR)
+    SEASONS_FILE = data_path("seasons.csv", DATA_DIR)
+    RESERVE_ASSIGNMENTS_FILE = data_path("reserve_assignments.csv", DATA_DIR)
+    if ACTIVE_DATA_DIR == DATA_DIR:
+        ensure_season_data(DATA_DIR)
+except (RuntimeError, OSError, ValueError) as error:
+    STARTUP_PROBLEM = error
+    ACTIVE_DATA_DIR = REFERENCE_ADAPTER = None
+    CSV_PAIRINGS = HISTORY_FILE = SCORES_FILE = SEASONS_FILE = RESERVE_ASSIGNMENTS_FILE = None
 APP_CSS = (BASE_DIR / "www" / "manillen.css").read_text(encoding="utf-8")
 SCORE_ENTRY_JS = (BASE_DIR / "www" / "score_entry.js").read_text(encoding="utf-8")
 ADMIN_SHELL_JS = (BASE_DIR / "www" / "admin_shell.js").read_text(encoding="utf-8")
@@ -674,7 +687,14 @@ def _table_cards(config, score=None):
     return ui.div(heading, ui.div(*cards, class_="tables-grid"), class_="configuration")
 
 
-players = sorted(REFERENCE_ADAPTER.player_pool(), key=str.casefold)
+players = sorted(REFERENCE_ADAPTER.player_pool(), key=str.casefold) if REFERENCE_ADAPTER else []
+
+
+def _error_message(error):
+    """Dutch text for an error; registry errors are already written for people."""
+    if isinstance(error, registry_admin.RegistryError):
+        return str(error)
+    return dutch_error(error)
 
 
 def _refresh_references():
@@ -1106,7 +1126,10 @@ def server(input: Inputs, output: Outputs, session: Session):
         history_refresh()
         score_refresh()
         message = playday_message()
-        status = ui.div(message[1], class_="status error-status") if message else None
+        status = None
+        if message:
+            css = "error-status" if message[0] == "error" else "success-status"
+            status = ui.div(message[1], class_=f"status {css}", role="status")
         return ui.div(status, _admin_playdays(input.admin_season() or None))
 
     @render.ui
@@ -1154,7 +1177,7 @@ def server(input: Inputs, output: Outputs, session: Session):
         try:
             registry_admin.add_player(name, bool(input.new_player_pool()), DATA_DIR)
         except (registry_admin.RegistryError, ValueError, OSError) as error:
-            registry_message.set(("error", f"Toevoegen mislukt: {error}"))
+            registry_message.set(("error", f"Toevoegen mislukt: {_error_message(error)}"))
             return
         ui.update_text("new_player_name", value="")
         registry_changed(f"{name} is toegevoegd.")
@@ -1166,7 +1189,7 @@ def server(input: Inputs, output: Outputs, session: Session):
         try:
             registry_admin.add_location(name, DATA_DIR)
         except (registry_admin.RegistryError, ValueError, OSError) as error:
-            registry_message.set(("error", f"Toevoegen mislukt: {error}"))
+            registry_message.set(("error", f"Toevoegen mislukt: {_error_message(error)}"))
             return
         ui.update_text("new_location_name", value="")
         registry_changed(f"Locatie {name} is toegevoegd.")
@@ -1254,7 +1277,7 @@ def server(input: Inputs, output: Outputs, session: Session):
                     reference_id, bool(input.edit_location_active()), DATA_DIR,
                 )
         except (registry_admin.RegistryError, ValueError, OSError, StopIteration) as error:
-            registry_message.set(("error", f"Bewaren mislukt: {error}"))
+            registry_message.set(("error", f"Bewaren mislukt: {_error_message(error)}"))
             editing.set(None)
             ui.modal_remove()
             _refresh_references()
@@ -1349,6 +1372,10 @@ def server(input: Inputs, output: Outputs, session: Session):
         if value is not None and configuration_state():
             selected_config.set(int(value))
 
+    def _chosen_play_date():
+        value = input.play_date()
+        return value.isoformat() if value else None
+
     @reactive.effect
     @reactive.event(input.confirm)
     def request_confirmation():
@@ -1356,20 +1383,53 @@ def server(input: Inputs, output: Outputs, session: Session):
         if not results:
             generation_message.set(("error", "Genereer eerst een indeling."))
             return
+        play_date = _chosen_play_date()
+        if not play_date:
+            generation_message.set(("error", "Kies eerst een datum voor de speeldag."))
+            return
         location = (input.play_location() or "").strip()
+        existing = playday_summary(play_date, HISTORY_FILE)
+        if not existing["tables"]:
+            title = "Speeldag bewaren?"
+            body = [ui.p(
+                f"De indeling wordt opgeslagen voor {play_date}"
+                f"{f' - {location}' if location else ''} "
+                "en de paartellingen worden bijgewerkt."
+            )]
+            buttons = [
+                ui.input_action_button("confirm_save", "Ja, bewaar", class_="btn-success"),
+                ui.input_action_button("cancel_save", "Annuleren"),
+            ]
+        elif existing["scored_games"]:
+            # Review B2: a playday with scores is never replaced.
+            title = "Er is al een speeldag op deze datum"
+            body = [
+                ui.p(describe_existing_playday(existing)),
+                ui.p(
+                    "Vervangen kan niet zolang er scores zijn. Kies een andere datum, "
+                    "of verwijder eerst die speeldag in Beheer > Speeldagen."
+                ),
+            ]
+            buttons = [ui.input_action_button("cancel_save", "Terug", class_="btn-success")]
+        else:
+            title = "Er is al een speeldag op deze datum"
+            body = [
+                ui.p(describe_existing_playday(existing)),
+                ui.p(
+                    "Vervangen verwijdert de oude tafels en reservenamen van die dag en past "
+                    "de paartellingen aan. Een kopie van de oude indeling komt in de map "
+                    "verwijderd/ op de NAS."
+                ),
+            ]
+            buttons = [
+                ui.input_action_button("confirm_replace", "Vervangen", class_="danger-button"),
+                ui.input_action_button("cancel_save", "Annuleren"),
+            ]
         ui.modal_show(
             ui.modal(
-                ui.h4("Speeldag bewaren?"),
-                ui.p(
-                    f"De indeling wordt opgeslagen voor {input.play_date()}"
-                    f"{f' - {html.escape(location)}' if location else ''} "
-                    "en de paartellingen worden bijgewerkt."
-                ),
-                ui.div(
-                    ui.input_action_button("confirm_save", "Ja, bewaar", class_="btn-success"),
-                    ui.input_action_button("cancel_save", "Annuleren"),
-                    class_="d-flex gap-2",
-                ),
+                ui.h4(title),
+                *body,
+                ui.div(*buttons, class_="d-flex gap-2 flex-wrap"),
                 easy_close=False,
                 footer=None,
             )
@@ -1383,9 +1443,17 @@ def server(input: Inputs, output: Outputs, session: Session):
     @reactive.effect
     @reactive.event(input.confirm_save)
     def save_config():
+        _save_playday(replace=False)
+
+    @reactive.effect
+    @reactive.event(input.confirm_replace)
+    def replace_config():
+        _save_playday(replace=True)
+
+    def _save_playday(replace):
         try:
             _, config = configuration_state()[selected_config() or 0]
-            play_date = str(input.play_date())
+            play_date = _chosen_play_date()
             location = input.play_location() or ""
             if location and registry_admin.is_available(DATA_DIR):
                 # A typed new location is registered first, so the save below
@@ -1396,18 +1464,21 @@ def server(input: Inputs, output: Outputs, session: Session):
                 config,
                 str(CSV_PAIRINGS),
                 history_filename=str(HISTORY_FILE),
-                play_date=input.play_date(),
+                play_date=play_date,
                 season=input.play_season(),
                 location=location,
+                replace=replace,
             )
-            generation_message.set(("success", f"Speeldag {play_date} is bewaard."))
+            verb = "vervangen" if replace else "bewaard"
+            generation_message.set(("success", f"Speeldag {play_date} is {verb}."))
             configuration_state.set([])
             saved_date.set(play_date)
             preferred_date.set(play_date)
             history_refresh.set(history_refresh() + 1)
-            ui.modal_remove()
         except Exception as error:
-            generation_message.set(("error", f"Opslaan mislukt: {error}"))
+            generation_message.set(("error", f"Opslaan mislukt: {_error_message(error)}"))
+        finally:
+            ui.modal_remove()
 
     @render.ui
     def season_status():
@@ -1478,7 +1549,7 @@ def server(input: Inputs, output: Outputs, session: Session):
                 footer=None,
             ))
         except Exception as error:
-            season_message.set(("error", f"Nieuw seizoen starten mislukt: {error}"))
+            season_message.set(("error", f"Nieuw seizoen starten mislukt: {_error_message(error)}"))
 
     @reactive.effect
     @reactive.event(input.cancel_new_season)
@@ -1506,7 +1577,7 @@ def server(input: Inputs, output: Outputs, session: Session):
             ui.modal_remove()
             history_refresh.set(history_refresh() + 1)
         except Exception as error:
-            season_message.set(("error", f"Seizoen afsluiten mislukt: {error}"))
+            season_message.set(("error", f"Seizoen afsluiten mislukt: {_error_message(error)}"))
 
     @reactive.effect
     @reactive.event(input.reopen_season_action)
@@ -1650,7 +1721,7 @@ def server(input: Inputs, output: Outputs, session: Session):
         try:
             save_game_scores(play_date, complete_games, str(SCORES_FILE))
         except (OSError, ValueError) as error:
-            score_message.set(("error", f"Scores opslaan mislukt: {error}"))
+            score_message.set(("error", f"Scores opslaan mislukt: {_error_message(error)}"))
             return False
         score_refresh.set(score_refresh() + 1)
         if incomplete_games:
@@ -1697,12 +1768,22 @@ def server(input: Inputs, output: Outputs, session: Session):
         if play_date not in _history_dates():
             return
         pending_delete.set(play_date)
+        summary = playday_summary(play_date, HISTORY_FILE)
+        parts = [
+            _count_label(summary["tables"], "tafel", "tafels"),
+            _count_label(summary["scored_games"], "spel met scores", "spellen met scores"),
+            _count_label(summary["reserve_names"], "reservenaam", "reservenamen"),
+        ]
         ui.modal_show(
             ui.modal(
                 ui.h4("Speeldag verwijderen?"),
                 ui.p(
-                    f"Weet je zeker dat je speeldag {play_date} wil verwijderen? "
-                    "Dit verlaagt ook de paartellingen."
+                    f"Dit verwijdert speeldag {play_date}: {parts[0]}, {parts[1]} en "
+                    f"{parts[2]}. De paartellingen worden verlaagd."
+                ),
+                ui.p(
+                    "Een kopie van de verwijderde gegevens komt in de map verwijderd/ "
+                    "op de NAS, zodat ze hersteld kunnen worden."
                 ),
                 ui.div(
                     ui.input_action_button("confirm_delete", "Ja, verwijder", class_="danger-button"),
@@ -1776,7 +1857,7 @@ def server(input: Inputs, output: Outputs, session: Session):
             registry_refresh.set(registry_refresh() + 1)
             history_refresh.set(history_refresh() + 1)
         except Exception as error:
-            playday_message.set(("error", f"Locatie bewaren mislukt: {error}"))
+            playday_message.set(("error", f"Locatie bewaren mislukt: {_error_message(error)}"))
         finally:
             pending_location.set(None)
             ui.modal_remove()
@@ -1794,16 +1875,19 @@ def server(input: Inputs, output: Outputs, session: Session):
         if not play_date:
             return
         try:
-            delete_pairings_by_date(
-                play_date,
-                csv_filename=str(CSV_PAIRINGS),
-                history_filename=str(HISTORY_FILE),
-            )
+            result = delete_playday(play_date, CSV_PAIRINGS, HISTORY_FILE)
             if saved_date() == play_date:
                 saved_date.set(None)
             history_refresh.set(history_refresh() + 1)
+            playday_message.set((
+                "success",
+                f"Speeldag {play_date} is verwijderd "
+                f"({_count_label(result['tables'], 'tafel', 'tafels')}, "
+                f"{_count_label(result['scored_games'], 'spel met scores', 'spellen met scores')}, "
+                f"{_count_label(result['reserve_names'], 'reservenaam', 'reservenamen')}).",
+            ))
         except Exception as error:
-            playday_message.set(("error", f"Verwijderen mislukt: {error}"))
+            playday_message.set(("error", f"Verwijderen mislukt: {_error_message(error)}"))
         finally:
             pending_delete.set(None)
             ui.modal_remove()
@@ -1901,7 +1985,7 @@ def server(input: Inputs, output: Outputs, session: Session):
             history_refresh.set(history_refresh() + 1)
             reserve_message.set(("success", f"Reservenamen voor {play_date} zijn opgeslagen."))
         except Exception as error:
-            reserve_message.set(("error", str(error)))
+            reserve_message.set(("error", _error_message(error)))
 
     @render.ui
     def reserve_status():
@@ -1960,4 +2044,75 @@ def server(input: Inputs, output: Outputs, session: Session):
             yield Path(path).read_bytes()
 
 
-app = App(app_ui, server)
+def _count_label(count, singular, plural):
+    return f"{count} {singular if count == 1 else plural}"
+
+
+def maintenance_ui(request):
+    """The only page in safe mode: what is wrong, that nothing changed, what to do."""
+    problem = explain_data_problem(STARTUP_PROBLEM)
+    console = "Open in Portainer Containers > manillen > Console, kies /bin/sh en Connect."
+    if problem["kind"] == REPAIRABLE:
+        steps = [
+            "Wijzig niets meer aan de gegevens op de NAS.",
+            console,
+            ui.span("Bekijk wat het herstel zou doen (wijzigt niets): ",
+                    ui.tags.code("python repair_data.py")),
+            ui.span("Voer het herstel uit: ", ui.tags.code("python repair_data.py --toepassen"),
+                    ". Het bewaart eerst een kopie van de gegevens in de map herstel-backups/ "
+                    "en de verwijderde rijen in verwijderd/, allebei in de datamap op de NAS."),
+            "Herstart de container in Portainer. De app start dan weer normaal.",
+        ]
+    else:
+        steps = [
+            "Wijzig niets meer aan de gegevens op de NAS.",
+            console,
+            ui.span("Dit probleem herstelt repair_data.py niet automatisch. Meer details: ",
+                    ui.tags.code("python diagnose_data.py")),
+            "Laat het bestand en de rij hierboven nakijken, of zet de vorige gegevensversie "
+            "terug met data_versions.py rollback (dat verliest de wijzigingen sinds de activering).",
+            "Herstart daarna de container in Portainer.",
+        ]
+    return ui.page_fluid(
+        ui.tags.head(
+            ui.tags.meta(name="viewport", content="width=device-width, initial-scale=1, viewport-fit=cover"),
+            ui.tags.title("Manillen | Onderhoud"),
+            ui.tags.script(THEME_BOOT_JS),
+            ui.tags.style(APP_CSS),
+        ),
+        ui.tags.header(
+            ui.span(
+                ui.span("M", class_="brand-mark", aria_hidden="true"),
+                ui.span("MANILLEN"),
+                ui.span("BEHEER", class_="brand-tag"),
+                class_="brand",
+            ),
+            class_="admin-header",
+        ),
+        ui.tags.main(
+            ui.div(
+                ui.h2("Onderhoud nodig"),
+                ui.p("De beheer-app staat in een veilige modus: de gegevens op de NAS zijn "
+                     "ongeldig, dus de app toont niets en kan niets bewaren."),
+                ui.div(problem["text"], class_="status error-status", role="alert"),
+                ui.p(ui.tags.strong("Er is niets gewijzigd."),
+                     " Zolang deze pagina verschijnt, schrijft de app niets weg."),
+                ui.h3("Wat nu?"),
+                ui.tags.ol(*[ui.tags.li(step) for step in steps], class_="maintenance-steps"),
+                ui.tags.details(
+                    ui.tags.summary("Technische melding"),
+                    ui.tags.pre(problem["technical"], class_="maintenance-technical"),
+                ),
+                class_="panel maintenance-panel",
+            ),
+            id="main-content",
+        ),
+        lang="nl",
+    )
+
+
+def maintenance_server(input: Inputs, output: Outputs, session: Session):
+    """Safe mode has no inputs and never writes."""
+
+
+app = App(app_ui, server) if STARTUP_PROBLEM is None else App(maintenance_ui, maintenance_server)

@@ -7,6 +7,7 @@ from pathlib import Path
 from data_paths import DATA_DIR
 from manillen_core.data_helpers import load_pairing_history
 from manillen_core.reference_adapter import ReferenceAdapter
+from manillen_core.safe_write import replace_csv_files
 from manillen_core.reference_helpers import (
     is_reserve_reference,
     reserve_reference_token,
@@ -111,11 +112,7 @@ def save_reserve_assignments(
                 value_column: stored_player,
             })
     rows.sort(key=lambda row: (row["Date"], row["Slot"]))
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="") as file:
-        writer = csv.DictWriter(file, fieldnames=headers)
-        writer.writeheader()
-        writer.writerows(rows)
+    replace_csv_files({path: (headers, rows)})
     return str(path)
 
 

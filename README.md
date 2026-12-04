@@ -65,6 +65,7 @@ Kortom: als een wijziging "groot" is, dan is een README-update verplicht. Als ee
 ├── github_publish.py         # Uploadt alleen afgeleide JSON en dispatcht de Pages-workflow.
 ├── profile_data.py           # Read-only nulmeting voor datamigratie.
 ├── diagnose_data.py          # Read-only diagnose van de datastore op sporen van bekende fouten.
+├── repair_data.py            # Herstel van dubbele speeldagen en verweesde scores/reservenamen.
 ├── requirements.txt          # Vastgepinde dependencies voor de volledige app.
 ├── requirements-dev.txt      # Vastgepinde pytest en de runtime-dependencies voor tests.
 ├── Dockerfile                # Image voor de volledige NAS-app.
@@ -217,12 +218,18 @@ Op de publieke site toont Speeldagen W-L-resultaten pas na afloop van de speelda
 De NAS-app is de **beheer-app** voor de organisator; alle overzichten om te bekijken staan op de publieke site. De app heeft vijf tabbladen, mobile-first:
 
 1. **Vandaag** (start): de speeldag van vandaag, anders de volgende geplande, anders de laatste. De vier stappen zijn indeling bewaard, scorebladen (met ingevulde reservenamen), scores (*x van y tafels volledig ingevuld*) en gepubliceerd, elk met een knop naar het juiste tabblad en de juiste datum. Zonder speeldag vandaag staat er een knop **Speeldag opmaken**.
-2. **Speeldag**: datum (standaard vandaag in `Europe/Brussels`), locatie, seizoen, spelers en indeling genereren en bewaren. Na het bewaren verschijnen knoppen naar **Scorebladen** en **Scores invoeren** voor die datum.
+2. **Speeldag**: datum (verplicht, standaard vandaag in `Europe/Brussels`), locatie, seizoen, spelers en indeling genereren en bewaren. Na het bewaren verschijnen knoppen naar **Scorebladen** en **Scores invoeren** voor die datum.
 3. **Scorebladen**: reservenamen, genereren en downloaden.
 4. **Scores invoeren**: zie hieronder.
 5. **Beheer**: *Publiceren* (status en knoppen), *Speeldagen* (lijst per seizoen met tafels en scorestatus, knop naar de scores, **Locatie** om de locatie van een bewaarde speeldag te kiezen of te wijzigen voor alle tafels, en **Verwijder** met bevestiging), *Spelers* (speler toevoegen; per speler **Wijzig** voor naam en status *In de pool*, *Actief, niet in de pool* of *Inactief*), *Locaties* (toevoegen; naam wijzigen, actief of inactief) en *Seizoenen* (lijst met status, nieuw seizoen starten, afgesloten seizoen heropenen).
 
-**Spelers en locaties (7D).** Werkt alleen met een actieve ID-versie (`manillen_core/registry_admin.py`). Elke wijziging herschrijft `players.csv`, `locations.csv` of de aliasbestanden van de actieve versie atomisch en valideert daarna de hele versie; faalt die controle, dan komt het oude bestand terug. Namen mogen niet gelijk zijn aan een andere naam of alias (hoofdletters, accenten en spaties tellen niet), niet leeg, zonder `|` en niet `Reserve n`. Een nieuwe naam geldt meteen voor alle vroegere speeldagen en scores (die bewaren de ID); de oude naam wordt een alias, zodat getypte namen en oude profiellinks blijven werken. Een inactieve speler zit nooit in de pool. **Speeldag** stelt alle actieve spelers voor en selecteert standaard de pool; de locatielijst toont de actieve locaties, en een getypte nieuwe locatie wordt bij het bewaren automatisch geregistreerd. `update_pairs_in_csv` controleert de locatie vóór er iets geschreven wordt, zodat een fout nooit partnertellingen ophoogt zonder bewaarde speeldag. Na een wijziging toont **Vandaag** dat de publieke site verouderd is; publiceer om de namen ook daar bij te werken.
+**Spelers en locaties (7D).** Werkt alleen met een actieve ID-versie (`manillen_core/registry_admin.py`). Elke wijziging van `players.csv`, `locations.csv` of de aliasbestanden gaat via de gedeelde schrijfhelper (zie **Veilig schrijven**): de nieuwe versie wordt eerst gevalideerd en pas daarna weggeschreven. Namen mogen niet gelijk zijn aan een andere naam of alias (hoofdletters, accenten en spaties tellen niet), niet leeg, zonder `|` en niet `Reserve n`. Een nieuwe naam geldt meteen voor alle vroegere speeldagen en scores (die bewaren de ID); de oude naam wordt een alias, zodat getypte namen en oude profiellinks blijven werken. Een inactieve speler zit nooit in de pool. **Speeldag** stelt alle actieve spelers voor en selecteert standaard de pool; de locatielijst toont de actieve locaties, en een getypte nieuwe locatie wordt bij het bewaren automatisch geregistreerd. `update_pairs_in_csv` controleert de locatie vóór er iets geschreven wordt, zodat een fout nooit partnertellingen ophoogt zonder bewaarde speeldag. Na een wijziging toont **Vandaag** dat de publieke site verouderd is; publiceer om de namen ook daar bij te werken.
+
+**Bewaren, vervangen en verwijderen.** Een speeldag bewaren vraagt altijd een datum; de app valt niet meer terug op de serverdatum. Bestaat er op die datum al een speeldag, dan zegt het bevestigingsvenster dat vooraf ("Op 2026-12-10 bestaat al een speeldag (2 tafels, 0 spellen met scores).") en biedt het **Vervangen** alleen aan zolang die speeldag geen scores heeft; met scores kan je alleen terug. Vervangen verwijdert de oude tafels en reservenamen van die dag, past de paartellingen aan en bewaart de nieuwe indeling in één stap. **Verwijder** in Beheer > Speeldagen toont vooraf hoeveel tafels, spellen met scores en reservenamen er weggaan, en verwijdert ze samen, met de paartellingen. Bij vervangen en verwijderen komen de verwijderde rijen eerst als JSON in de map `verwijderd/` van de datastore-root, zodat ze hersteld kunnen worden (`manillen_core/playday_admin.py`).
+
+**Veilig schrijven.** Alle schrijfacties van de beheer-app (speeldagen, scores, reservenamen, locatie van een speeldag, seizoenen, spelers en locaties) gaan door `replace_csv_files` in `manillen_core/safe_write.py`. Die rendert alle gewijzigde bestanden, valideert in een ID-versie eerst de volledige nieuwe versie op een tijdelijke kopie, schrijft elk bestand via een tijdelijk bestand met `fsync` en `os.replace`, en zet bij een fout halverwege de al vervangen bestanden terug. Een actie die ongeldige gegevens zou opleveren, wordt dus geweigerd zonder iets te wijzigen, met een Nederlandse melding (`manillen_core/data_problems.py`). Meerdere bestanden worden na elkaar vervangen: elk bestand is altijd volledig, maar het geheel is niet één atomische operatie.
+
+**Veilige modus.** Zijn de gegevens bij het starten toch ongeldig, dan start de container wel, maar toont de app alleen een onderhoudspagina: wat er mis is (bestand en rij, in het Nederlands), dat er niets gewijzigd is, en de herstelstappen. In die modus zijn er geen schrijfacties. Na het herstel herstart je de container.
 
 De beheer-app oogt als de publieke site: dezelfde kleuren en lettertypes (geen externe webfonts meer), dezelfde kop met logo, themaknop (licht/donker, onthouden onder `manillen-theme`; Bootstrap volgt via `data-bs-theme`) en navigatie, op gsm en tablet (≤ 900 px) als hamburgermenu (`www/admin_shell.js`). Het menu bevat ook de link naar de publieke site. De pagina wordt per bezoek opgebouwd, zodat een herladen altijd de actuele speeldagen en seizoenen toont; na bewaren of verwijderen worden de datumkeuzes meteen bijgewerkt.
 
@@ -280,7 +287,18 @@ docker exec manillen python diagnose_data.py
 docker exec manillen python diagnose_data.py --alleen-aantallen
 ```
 
-Het volledige rapport bevat namen: bekijk het alleen lokaal en zet het nooit in de repository. De variant met `--alleen-aantallen` bevat geen namen en kan gedeeld worden. De exitcode is 0 zonder opvallende punten en anders 1.
+Het volledige rapport bevat namen: bekijk het alleen lokaal en zet het nooit in de repository. De variant met `--alleen-aantallen` bevat geen namen en kan gedeeld worden. De exitcode is 0 zonder opvallende punten en anders 1. Zonder SSH typ je dezelfde commando's zonder `docker exec manillen` in de console van de container (Portainer > Containers > manillen > Console, `/bin/sh`).
+
+### Gegevens herstellen
+
+`repair_data.py` herstelt de twee bekende soorten schade: een speeldag die twee keer op dezelfde datum bewaard is, en scores of reservenamen die na het verwijderen van een speeldag zijn blijven staan. Zonder `--toepassen` toont het alleen wat het zou doen. Een bewaring die alleen rijen van een eerdere bewaring herhaalt, verdwijnt vanzelf; verschillen de bewaringen echt, dan kies je met `--behoud eerste` of `--behoud laatste` welke blijft (zonder keuze gebeurt er niets). De paartellingen van een verwijderde bewaring worden verlaagd. Met `--toepassen` maakt het eerst een geverifieerde kopie van de actieve gegevens in `herstel-backups/<tijdstip>/` en bewaart het de verwijderde rijen in `verwijderd/`, allebei in de datamap op de NAS (zichtbaar in File Station); daarna schrijft het alles in één gevalideerde stap. Andere problemen herstelt het niet: het meldt ze. `--backup <map>` maakt daarnaast een volledige backup buiten de datastore. In de console van de container:
+
+```sh
+python repair_data.py
+python repair_data.py --toepassen
+```
+
+Herstart daarna de container. `repair_data.py` en `data_versions.py` zitten in de image; een test controleert dat elke lokale module die `app.py`, `diagnose_data.py` en `repair_data.py` importeren, ook in de image gekopieerd wordt.
 
 De beheer-app en de publieke site zijn aparte deployments. De Docker-container voert alleen `app.py` uit; de publieke site is statisch en draait op GitHub Pages.
 

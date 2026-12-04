@@ -4,6 +4,8 @@ from pathlib import Path
 
 import pytest
 
+from manillen_core import safe_write
+
 from manillen_functions import save_pairings_history
 from manillen_core.data_helpers import (
     DEFAULT_SEASON,
@@ -101,10 +103,10 @@ def test_migration_keeps_original_when_atomic_replace_fails(tmp_path, monkeypatc
     original = "Date,Table,Players\n2026-02-14,1,An | Bruno | Etienne | Freddy\n"
     history.write_text(original, encoding="utf-8")
 
-    def fail_replace(self, target):
+    def fail_replace(source, target):
         raise OSError("simulated replace failure")
 
-    monkeypatch.setattr(Path, "replace", fail_replace)
+    monkeypatch.setattr(safe_write.os, "replace", fail_replace)
     with pytest.raises(OSError, match="simulated replace failure"):
         migrate_pairing_history(history)
 
