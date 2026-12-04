@@ -1,7 +1,7 @@
 # Uitvoeringsplan: herstel van de reviewbevindingen
 
-**Status (2026-12-04):** beslispunten genomen (§2); Fase 0 uitgevoerd en CI groen (zie §8); de diagnose op de NAS staat nog open. Bron: [REVIEW_BEVINDINGEN.md](./REVIEW_BEVINDINGEN.md) (R-01 – R-31). Bevindingen en plan staan op branch `feature/review`.
-**Volgende concrete stap:** de gebruiker laat `diagnose_data.py --alleen-aantallen` op de NAS draaien, en begint Fase 1 (op akkoord van de gebruiker ook op `feature/review`).
+**Status (2026-12-04):** Fase 0 klaar en uitgerold op de NAS; Fase 1 gebouwd en lokaal getest op `feature/review` (zie §8), nog niet uitgerold. Bron: [REVIEW_BEVINDINGEN.md](./REVIEW_BEVINDINGEN.md) (R-01 – R-31). Bevindingen en plan staan op branch `feature/review`.
+**Volgende concrete stap:** de gebruiker reviewt Fase 1 (PR naar `main`), maakt een backup van `/volume1/manillen_data` en laat de NAS herbouwen; daarna controle van Vandaag. Dan Fase 2.
 
 ## 1. Doel en werkafspraken
 
@@ -290,8 +290,8 @@ Tot Fase 1 en 2 live zijn, voorkomen deze afspraken de ergste gevolgen:
 | Fase | Status | Datum | Branch/commit | Opmerking |
 |---|---|---|---|---|
 | Beslispunten | klaar | 2026-12-03 | `feature/review` | B1–B9 genomen; B4 wijkt af van de aanbeveling |
-| 0 | klaar (NAS-diagnose open) | 2026-12-04 | `feature/review` | CI `tests.yml`; entrypoint-tests vinden Git Bash (ook via `MANILLEN_GIT_BASH_ROOT`) en draaien lokaal mee; pins shiny 1.7.0, htmltools 0.7.0, openpyxl 3.1.5, pytest 9.1.1, image `python:3.12.16-slim`; `diagnose_data.py` alleen-lezen met tests (bestanden byte-gelijk). Lokaal 187 geslaagd, 0 overgeslagen; CI groen op `2762ebd`. De eerste CI-run vond een Linux-fout: `data_path` liet een backslash in een bestandsnaam door; nu op elk platform geweigerd. Alleen directe dependencies zijn gepind, transitieve nog niet. |
-| 1 | open | | | |
+| 0 | klaar, uitgerold | 2026-12-04 | `feature/review` | CI `tests.yml`; entrypoint-tests vinden Git Bash (ook via `MANILLEN_GIT_BASH_ROOT`) en draaien lokaal mee; pins shiny 1.7.0, htmltools 0.7.0, openpyxl 3.1.5, pytest 9.1.1, image `python:3.12.16-slim`; `diagnose_data.py` alleen-lezen met tests (bestanden byte-gelijk). Lokaal 187 geslaagd, 0 overgeslagen; CI groen op `2762ebd`. De eerste CI-run vond een Linux-fout: `data_path` liet een backslash in een bestandsnaam door; nu op elk platform geweigerd. Alleen directe dependencies zijn gepind, transitieve nog niet. NAS-diagnose (alleen aantallen): versie geldig; geen sporen van R-01, R-02, R-03, R-12, R-14, R-23; R-06 nog latent; 3 legacyprijsnamen horen bij een speler buiten de pool (voor Fase 3). De container draait als root (R-22). |
+| 1 | gebouwd, niet uitgerold | 2026-12-04 | `feature/review` | `safe_write.replace_csv_files` (eerst valideren op kopie, fsync + os.replace, terugzetten bij fout) voor alle schrijfroutes; `playday_admin`: zelfde datum weigeren of vervangen zonder scores (B2), verwijderen met scores/reservenamen + `verwijderd/`-JSON (B1), datum verplicht (R-24 deels); veilige modus met Nederlandse onderhoudspagina (R-08); `data_problems` vertaalt meldingen (R-18 voor deze stromen); `repair_data.py`. Afwijkingen: herstel maakt zelf een geverifieerde kopie in `herstel-backups/` in de datamap (een backup buiten de datastore kan in de container alleen naar `/tmp`), `--backup` blijft optioneel; bij echt verschillende dubbele bewaringen kiest het herstel niet zelf (`--behoud` verplicht). Getest: 219 tests; UI op tijdelijke kopie (bewaren, vervangen, weigeren met scores, lege datum, verwijderen, herladen, onderhoudspagina) op 360/375/390/768/1280 in licht en donker zonder overflow; reviewschade R-01 en R-02 gemaakt met de oude code en hersteld. Open: Escape in de datepicker (R-24, Fase 4). |
 | 2 | open | | | |
 | 3 | open | | | |
 | 4 | open | | | |

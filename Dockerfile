@@ -9,7 +9,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app.py data_paths.py versioned_data.py manillen_functions.py score_functions.py reserve_assignments.py github_publish.py generate_static_snapshot.py ./
-COPY diagnose_data.py ./
+COPY diagnose_data.py repair_data.py data_versions.py ./
 COPY manillen_core/ ./manillen_core/
 COPY www/ ./www/
 COPY data/ ./data-seed/

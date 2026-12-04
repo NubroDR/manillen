@@ -321,3 +321,12 @@ button, .btn { min-height: 44px; border-radius: var(--radius); font-weight: 700;
   .registry-add { grid-template-columns: minmax(0, 24rem) auto auto; justify-content: start; column-gap: var(--space-2); }
   .registry-add .shiny-input-container:has(input[type="checkbox"]) { width: auto; min-height: 44px; display: flex; align-items: center; }
 }
+
+/* Safe mode: maintenance page when the data on the NAS is invalid (review R-08). */
+.maintenance-panel { max-width: 760px; margin-inline: auto; }
+.maintenance-panel h3 { margin-top: var(--space-3); font-size: 1.1rem; }
+.maintenance-steps { padding-left: 1.4rem; }
+.maintenance-steps li { margin-bottom: var(--space-2); }
+.maintenance-steps code, .maintenance-technical { overflow-wrap: anywhere; word-break: break-word; }
+.maintenance-technical { white-space: pre-wrap; margin: var(--space-2) 0 0; padding: var(--space-2); border-radius: 8px; background: var(--surface-muted, rgba(127, 127, 127, 0.12)); }
+.maintenance-panel summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }

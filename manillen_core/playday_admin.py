@@ -45,10 +45,6 @@ def _iso_date(play_date):
         raise DataWriteError(f"'{text}' is geen geldige datum (JJJJ-MM-DD).") from error
 
 
-def _dutch_date(iso):
-    return date.fromisoformat(iso).strftime("%d-%m-%Y")
-
-
 def _sibling(history_filename, name):
     return Path(history_filename).resolve().parent / name
 
@@ -97,7 +93,7 @@ def describe_existing_playday(summary):
     tables = summary["tables"]
     games = summary["scored_games"]
     return (
-        f"Op {_dutch_date(summary['date'])} bestaat al een speeldag "
+        f"Op {summary['date']} bestaat al een speeldag "
         f"({tables} {'tafel' if tables == 1 else 'tafels'}, "
         f"{games} {'spel' if games == 1 else 'spellen'} met scores)."
     )
@@ -189,7 +185,7 @@ def delete_playday(play_date, pairs_filename, history_filename):
     iso = _iso_date(play_date)
     changes, removed, _ = _plan_removal(iso, history_filename, pairs_filename)
     if not removed["pairings_history.csv"]:
-        raise DataWriteError(f"Op {_dutch_date(iso)} is er geen speeldag om te verwijderen.")
+        raise DataWriteError(f"Op {iso} is er geen speeldag om te verwijderen.")
     recovery = _apply(changes, history_filename, iso, "verwijderd", removed)
     return {
         "date": iso,

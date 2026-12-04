@@ -81,7 +81,7 @@ def test_second_save_on_the_same_date_is_refused_and_changes_nothing(store_name,
     _save(directory, FIRST)
     before = _snapshot(directory)
 
-    with pytest.raises(PlaydayExistsError, match="Op 17-10-2026 bestaat al een speeldag "
+    with pytest.raises(PlaydayExistsError, match="Op 2026-10-17 bestaat al een speeldag "
                                                  r"\(1 tafel, 0 spellen met scores\)"):
         _save(directory, SECOND)
 
