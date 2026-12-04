@@ -6,7 +6,7 @@ import pytest
 from data_paths import validate_active_data
 from generate_static_snapshot import build_snapshot
 from manillen_core import registry_admin
-from manillen_core.season_helpers import append_season_and_close_current
+from manillen_core.season_helpers import append_season_and_close_current, is_award_eligible
 from score_functions import save_game_scores
 from tests.test_reference_adapter import _activate_version
 from versioned_data import validate_version_directory
@@ -92,6 +92,28 @@ def test_invalid_award_rows_make_the_version_invalid(closed_store, row):
         csv.writer(file, lineterminator="\r\n").writerow(row)
     with pytest.raises(ValueError, match="season award"):
         validate_version_directory(version)
+
+
+def test_standings_mark_who_can_get_a_medal(closed_store):
+    """R-16 / B6: the same rule as the season awards; Fred is not in the pool."""
+    root, _ = closed_store
+    _, files = build_snapshot(root)
+    season = files[f"seasons/{SEASON}.json"]
+    flags = {row["player"]: row["eligible"] for row in season["standings"]}
+    assert flags == {"An": True, "Bruno": True, "José": True, "Fred": False}
+    day = {row["player"]: row["eligible"] for row in season["playdays"][0]["standings"]}
+    assert day == flags
+
+
+@pytest.mark.parametrize("row, eligible", [
+    ({"player": "An", "games_played": 3}, True),
+    ({"player": "an", "games_played": 3}, True),
+    ({"player": "An", "games_played": 2}, False),       # too few games
+    ({"player": "An*", "games_played": 3}, False),      # as a reserve
+    ({"player": "Fred", "games_played": 9}, False),     # not in the pool
+])
+def test_award_eligibility_rule(row, eligible):
+    assert is_award_eligible(row, ["An", "Bruno"]) is eligible
 
 
 def test_a_version_without_the_awards_file_stays_valid(tmp_path):

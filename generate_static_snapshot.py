@@ -35,6 +35,7 @@ from manillen_core.reference_helpers import is_reserve_reference, name_key
 from manillen_core.season_helpers import (
     MIN_GAMES_FOR_AWARD,
     compute_closed_season_awards,
+    is_award_eligible,
     load_fixed_season_awards,
     compute_hall_of_fame,
     load_legacy_seasons,
@@ -170,7 +171,8 @@ def _player_profile(
     }
 
 
-def _standings_rows(rows):
+def _standings_rows(rows, pool_players):
+    """Standings for the site; ``eligible`` marks who can get a medal (R-16)."""
     return [
         {
             "player": row["player"],
@@ -179,6 +181,7 @@ def _standings_rows(rows):
             "pointsFor": row["points_for"],
             "pointsAgainst": row["points_against"],
             "pointDiff": row["point_diff"],
+            "eligible": is_award_eligible(row, pool_players, MIN_GAMES_FOR_AWARD),
         }
         for row in rows
     ]
@@ -205,6 +208,7 @@ def _season_snapshot(
     all_history,
     all_scores,
     assignments,
+    pool_players=(),
 ):
     season_history = (
         all_history
@@ -261,7 +265,7 @@ def _season_snapshot(
                 for player in record["Players"]
             }),
             "tables": tables,
-            "standings": _standings_rows(day_standings),
+            "standings": _standings_rows(day_standings, pool_players),
         })
 
     season_scores = [
@@ -301,7 +305,7 @@ def _season_snapshot(
             season=season,
             history_filename=str(history_path),
             reserve_assignments_filename=str(assignments_path),
-        )),
+        ), pool_players),
         "playdays": playdays,
         "scores": season_scores,
         "legacyPlaydays": [],
@@ -394,6 +398,7 @@ def build_snapshot(data_dir):
             all_history,
             all_scores,
             assignments,
+            players,
         )
         if legacy:
             payload["legacyPlaydays"] = [
@@ -452,6 +457,7 @@ def build_snapshot(data_dir):
         all_history,
         all_scores,
         assignments,
+        players,
     )
     all_season_payload["awards"] = {
         field: "" for field in ("Gold", "Silver", "Bronze", "RedLantern")
