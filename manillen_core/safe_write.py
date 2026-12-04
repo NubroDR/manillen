@@ -21,7 +21,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from versioned_data import VERSIONED_SCHEMAS, validate_version_directory
+from versioned_data import OPTIONAL_SCHEMAS, VERSIONED_SCHEMAS, validate_version_directory
 
 
 class DataWriteError(RuntimeError):
@@ -53,8 +53,12 @@ def version_directory(path):
 def _validate_combination(directory, contents):
     """Validate the version as it would be after the change, on a copy."""
     staging = Path(tempfile.mkdtemp(prefix="manillen-validate-"))
+    optional = [
+        name for name in OPTIONAL_SCHEMAS
+        if name in contents or (directory / name).is_file()
+    ]
     try:
-        for name in VERSIONED_SCHEMAS:
+        for name in [*VERSIONED_SCHEMAS, *optional]:
             target = staging / name
             if name in contents:
                 target.write_bytes(contents[name])

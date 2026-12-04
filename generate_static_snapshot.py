@@ -35,6 +35,7 @@ from manillen_core.reference_helpers import is_reserve_reference, name_key
 from manillen_core.season_helpers import (
     MIN_GAMES_FOR_AWARD,
     compute_closed_season_awards,
+    load_fixed_season_awards,
     compute_hall_of_fame,
     load_legacy_seasons,
     load_seasons,
@@ -359,6 +360,11 @@ def build_snapshot(data_dir):
         players,
         MIN_GAMES_FOR_AWARD,
     ))
+    # Awards fixed when the season was closed win over a new computation with
+    # today's pool (review R-06); only seasons without them are computed.
+    for label, awards in load_fixed_season_awards(seasons_path, adapter).items():
+        if label in tool_awards:
+            tool_awards[label] = awards
     season_payloads = {}
     season_index = []
     for label in sorted(

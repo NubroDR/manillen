@@ -67,6 +67,9 @@ _PATTERNS = [
      "seasons.csv, rij {row}: een veld ontbreekt.", MANUAL),
     (r"Invalid season numbers in row (?P<row>\d+)",
      "seasons.csv, rij {row}: het seizoensnummer of beginjaar is geen getal.", MANUAL),
+    (r"Invalid season award in row (?P<row>\d+)",
+     "season_awards.csv, rij {row}: een vastgelegde prijs verwijst naar een onbekend seizoen "
+     "of een onbekende speler, of staat er twee keer.", MANUAL),
     (r"Unexpected schema in (?P<file>[\w.]+)",
      "{file}: de kolommen zijn niet zoals verwacht.", MANUAL),
     (r"Malformed CSV row in (?P<file>[\w.]+)",

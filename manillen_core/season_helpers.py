@@ -7,15 +7,19 @@ from pathlib import Path
 
 try:
     from .data_helpers import DEFAULT_SEASON, load_pairing_records
-    from .safe_write import replace_csv_files
+    from .reference_adapter import ReferenceAdapter
+    from .safe_write import read_csv_rows, replace_csv_files, version_directory
     from .score_helpers import compute_standings, load_scores
 except ImportError:
     from data_helpers import DEFAULT_SEASON, load_pairing_records
-    from safe_write import replace_csv_files
+    from reference_adapter import ReferenceAdapter
+    from safe_write import read_csv_rows, replace_csv_files, version_directory
     from score_helpers import compute_standings, load_scores
 
 
 SEASONS_HEADER = ("Season", "SeasonNumber", "SeasonStartYear", "Status")
+SEASON_AWARDS_FILE = "season_awards.csv"
+SEASON_AWARDS_HEADER = ("Season", "Award", "PlayerID")
 AWARD_FIELDS = ("Gold", "Silver", "Bronze", "RedLantern")
 MIN_GAMES_FOR_AWARD = 3
 LEGACY_SEASON_FILE = "seasons_history.csv"
@@ -132,14 +136,17 @@ def get_active_season(seasons_path):
     return active[0]
 
 
-def save_seasons(seasons_path, seasons):
-    rows = [{
+def _season_rows(seasons):
+    return [{
         "Season": row["Season"],
         "SeasonNumber": row["SeasonNumber"],
         "SeasonStartYear": row["SeasonStartYear"],
         "Status": row["Status"],
     } for row in seasons]
-    _atomic_write_csv(seasons_path, SEASONS_HEADER, rows)
+
+
+def save_seasons(seasons_path, seasons):
+    _atomic_write_csv(seasons_path, SEASONS_HEADER, _season_rows(seasons))
 
 
 def next_season_values(seasons_path):
@@ -171,7 +178,46 @@ def append_season_and_close_current(seasons_path, new_label):
         "Season": label,
         "Status": "actief",
     })
-    save_seasons(seasons_path, seasons)
+    version = version_directory(seasons_path)
+    if version is None:
+        save_seasons(seasons_path, seasons)
+        return
+    # ID version: fix the awards of the closed season as PlayerIDs, in the
+    # same validated write (review R-06, decision B5).
+    closed = active[0]["Season"]
+    awards = _award_rows_for(version, closed, ReferenceAdapter.for_data_file(seasons_path))
+    awards_path = version / SEASON_AWARDS_FILE
+    _, existing = read_csv_rows(awards_path)
+    rows = [row for row in existing if row.get("Season") != closed] + awards
+    replace_csv_files({
+        Path(seasons_path): (list(SEASONS_HEADER), _season_rows(seasons)),
+        awards_path: (list(SEASON_AWARDS_HEADER), rows),
+    })
+
+
+def _award_rows_for(version, season_label, adapter):
+    """The awards of one season as rows, with the current pool (B5)."""
+    standings = compute_standings(
+        str(version / "scores_history.csv"),
+        season=season_label,
+        history_filename=str(version / "pairings_history.csv"),
+    )
+    awards = compute_tool_awards(standings, adapter.player_pool())
+    return [
+        {"Season": season_label, "Award": field, "PlayerID": adapter.player_id(awards[field])}
+        for field in AWARD_FIELDS
+        if awards.get(field)
+    ]
+
+
+def load_fixed_season_awards(seasons_path, adapter):
+    """``{season: {award: current name}}`` from ``season_awards.csv``, if any."""
+    path = Path(seasons_path).with_name(SEASON_AWARDS_FILE)
+    _, rows = read_csv_rows(path)
+    result = {}
+    for row in rows:
+        result.setdefault(row["Season"], {})[row["Award"]] = adapter.player_name(row["PlayerID"])
+    return result
 
 
 def reopen_season(seasons_path, season_label):

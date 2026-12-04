@@ -244,10 +244,17 @@ def diagnose(data_root=DATA_DIR):
     )
     result["registered_names"] = sorted(set(names))
 
-    # R-06: closed seasons from the tool, whose awards follow the current pool.
+    # R-06: closed seasons from the tool without fixed awards: their awards
+    # still follow the current pool. Closing a season in an ID version now
+    # fixes them in season_awards.csv.
+    fixed = {
+        (row.get("Season") or "").strip()
+        for row in _read_rows(data_dir / "season_awards.csv") or []
+    }
     result["closed_seasons"] = sorted(
         (row.get("Season") or "").strip() for row in seasons
         if (row.get("Status") or "").strip().casefold() == "afgesloten"
+        and (row.get("Season") or "").strip() not in fixed
     )
 
     # R-23: games where neither team reached 101.
@@ -338,7 +345,8 @@ def format_report(result, counts_only=False):
     section("   Ter info: legacyprijsnamen van een speler buiten de pool",
             result["legacy_names_outside_pool"],
             lambda item: f"{item[0]} (seizoenen: {', '.join(item[1])})")
-    section("8. Afgesloten seizoenen uit de tool (R-06)", result["closed_seasons"],
+    section("8. Afgesloten seizoenen uit de tool zonder vastgelegde prijzen (R-06)",
+            result["closed_seasons"],
             lambda item: item)
     section("9. Spellen zonder 101 punten (R-23)", result["games_without_101"],
             lambda item: f"{item[0]} tafel {item[1]} spel {item[2]}: {item[3]}")

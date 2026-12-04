@@ -46,6 +46,7 @@ from manillen_core import registry_admin
 from manillen_core.reference_adapter import ReferenceAdapter
 from manillen_core.season_helpers import (
     append_season_and_close_current,
+    compute_tool_awards,
     ensure_season_data,
     get_active_season,
     load_legacy_seasons,
@@ -1665,7 +1666,7 @@ def server(input: Inputs, output: Outputs, session: Session):
                         ui.tags.tbody(*[
                             ui.tags.tr(
                                 ui.tags.td(str(index + 1)),
-                                ui.tags.td(html.escape(row["player"])),
+                                ui.tags.td(row["player"]),
                                 ui.tags.td(str(row["wins"])),
                                 ui.tags.td(str(row["games_played"])),
                                 ui.tags.td(str(row["point_diff"])),
@@ -1680,10 +1681,33 @@ def server(input: Inputs, output: Outputs, session: Session):
                 else ui.p("Nog geen scores voor dit seizoen.")
             )
             suggested = next_season_values(SEASONS_FILE)
+            # The same rule as at closing: pool players with enough games,
+            # without reserve games (review R-06, decision B5).
+            awards = compute_tool_awards(
+                compute_standings(
+                    str(SCORES_FILE), season=active["Season"], history_filename=str(HISTORY_FILE),
+                ),
+                REFERENCE_ADAPTER.player_pool(),
+            )
+            award_labels = (("Gold", "goud"), ("Silver", "zilver"), ("Bronze", "brons"),
+                            ("RedLantern", "rode lantaarn"))
+            award_text = ", ".join(
+                f"{label}: {awards[field]}" for field, label in award_labels if awards.get(field)
+            )
             ui.modal_show(ui.modal(
                 ui.h4(f"Seizoen {active['Season']} afsluiten?"),
                 ui.p("Controleer de eindstand. Na bevestiging wordt het volgende seizoen actief."),
                 preview,
+                ui.p(
+                    (
+                        f"Deze prijzen worden vastgelegd en veranderen daarna niet meer: {award_text}."
+                        if registry_admin.is_available(DATA_DIR) else
+                        f"Prijzen volgens de huidige pool: {award_text}."
+                    )
+                    if award_text else
+                    "Er zijn geen prijzen: nog geen poolspeler heeft genoeg spellen.",
+                    class_="season-awards-preview",
+                ),
                 ui.input_text(
                     "new_season_label",
                     "Naam van het nieuwe seizoen",

@@ -12,7 +12,7 @@ from data_paths import DATA_DIR, VERSIONED_FILES, active_data_dir, validate_acti
 from data_versions import _read_current_version, activate_staged_version
 from manillen_core.reference_helpers import normalize_reference_name
 from manillen_core.reference_adapter import ReferenceAdapter
-from versioned_data import VERSIONED_SCHEMAS, validate_version_directory
+from versioned_data import OPTIONAL_SCHEMAS, VERSIONED_SCHEMAS, validate_version_directory
 
 
 def _read_csv(path, expected_headers):
@@ -95,6 +95,10 @@ def rename_player(data_root, player_id, new_name, backup_output):
         staging_dir = Path(temp)
         for filename in VERSIONED_FILES:
             shutil.copyfile(active_dir / filename, staging_dir / filename)
+        # Optional files such as season_awards.csv go along (review R-06).
+        for filename in OPTIONAL_SCHEMAS:
+            if (active_dir / filename).is_file():
+                shutil.copyfile(active_dir / filename, staging_dir / filename)
         _write_csv(
             staging_dir / "players.csv",
             VERSIONED_SCHEMAS["players.csv"],

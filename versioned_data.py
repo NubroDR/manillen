@@ -27,6 +27,11 @@ VERSIONED_SCHEMAS = {
     "reserve_assignments.csv": ("Date", "Slot", "PlayerID"),
     "seasons.csv": ("Season", "SeasonNumber", "SeasonStartYear", "Status"),
 }
+# Files a version may have; validated when present (review R-06, decision B5).
+OPTIONAL_SCHEMAS = {
+    "season_awards.csv": ("Season", "Award", "PlayerID"),
+}
+SEASON_AWARDS = ("Gold", "Silver", "Bronze", "RedLantern")
 _PLAYER_ID = re.compile(rf"^plr_[{re.escape(ID_ALPHABET)}]{{5}}$")
 _LOCATION_ID = re.compile(rf"^loc_[{re.escape(ID_ALPHABET)}]{{5}}$")
 _RESERVE = re.compile(r"^RESERVE:([1-9]\d*)$")
@@ -36,7 +41,8 @@ def _read_csv(directory, filename):
     path = Path(directory) / filename
     with path.open("r", encoding="utf-8-sig", newline="") as file:
         reader = csv.DictReader(file)
-        if tuple(reader.fieldnames or ()) != VERSIONED_SCHEMAS[filename]:
+        schema = VERSIONED_SCHEMAS.get(filename) or OPTIONAL_SCHEMAS[filename]
+        if tuple(reader.fieldnames or ()) != schema:
             raise ValueError(f"Unexpected schema in {filename}.")
         rows = list(reader)
     if any(None in row or any(value is None for value in row.values()) for row in rows):
@@ -205,6 +211,19 @@ def validate_version_directory(directory):
             int(row["SeasonStartYear"])
         except ValueError as error:
             raise ValueError(f"Invalid season numbers in row {row_number}.") from error
+
+    # Fixed awards of closed seasons: one player per award and season.
+    if (directory / "season_awards.csv").is_file():
+        season_labels = {row["Season"] for row in rows["seasons.csv"]}
+        seen_awards = set()
+        for row_number, row in enumerate(_read_csv(directory, "season_awards.csv"), start=2):
+            key = (row["Season"], row["Award"])
+            if (
+                row["Season"] not in season_labels or row["Award"] not in SEASON_AWARDS
+                or row["PlayerID"] not in player_ids or key in seen_awards
+            ):
+                raise ValueError(f"Invalid season award in row {row_number}.")
+            seen_awards.add(key)
 
     return {
         filename: hashlib.sha256((directory / filename).read_bytes()).hexdigest()
