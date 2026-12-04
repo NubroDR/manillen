@@ -20,6 +20,7 @@ from manillen_functions import (
     fill_scorebladen_from_history,
     load_pair_counts,
     make_groups_greedy,
+    scoreblad_file_for_date,
     update_pairs_in_csv,
 )
 from score_functions import (
@@ -478,11 +479,10 @@ def _score_input_id(table, game, team):
     return f"score_t{table}_g{game}_{team}"
 
 
-def _scoreblad_file_for_date(play_date):
-    if not play_date:
-        return None
-    path = SCOREBLAD_OUTPUT_DIR / f"scorebladen{play_date.replace('-', '')}.xlsx"
-    return path if path.exists() else None
+def _scoreblad_file_for_date(play_date, generated=None):
+    """The sheet of ``play_date``; ``generated`` is the ``(date, path)`` made now."""
+    found = scoreblad_file_for_date(play_date, SCOREBLAD_OUTPUT_DIR, generated)
+    return Path(found) if found else None
 
 
 def _score_entry_tables(play_date):
@@ -551,6 +551,26 @@ def _score_entry_tables(play_date):
         ui.p(
             "Niet-opgeslagen scores van dit toestel zijn teruggezet. Vergeet niet op te slaan.",
             class_="status score-draft-notice",
+            hidden=True,
+        ),
+        # Review R-09: a draft whose saved value changed meanwhile is not put
+        # back silently; www/score_entry.js fills this and offers the choice.
+        ui.div(
+            ui.p(class_="score-draft-conflict-text"),
+            ui.tags.ul(class_="score-draft-conflict-list"),
+            ui.div(
+                ui.tags.button(
+                    "Opgeslagen scores houden", type="button",
+                    class_="btn btn-primary", data_draft_choice="saved",
+                ),
+                ui.tags.button(
+                    "Mijn waarden terugzetten", type="button",
+                    class_="btn secondary-button", data_draft_choice="mine",
+                ),
+                class_="action-row",
+            ),
+            class_="status score-warning score-draft-conflict",
+            role="alert",
             hidden=True,
         ),
         class_="score-summary",
@@ -915,6 +935,25 @@ def app_ui(request):
                         ui.p("", class_="score-unsaved-summary", aria_live="polite"),
                         ui.output_ui("score_entry_status"),
                         ui.output_ui("score_publish_status"),
+                        # Review R-23: games without 101 are confirmed once
+                        # before saving (www/score_entry.js).
+                        ui.div(
+                            ui.p(class_="score-confirm-text"),
+                            ui.div(
+                                ui.tags.button(
+                                    "Ja, toch opslaan", type="button",
+                                    class_="btn btn-success", data_score_confirm="yes",
+                                ),
+                                ui.tags.button(
+                                    "Nee, verbeteren", type="button",
+                                    class_="btn secondary-button", data_score_confirm="no",
+                                ),
+                                class_="action-row",
+                            ),
+                            class_="status score-warning score-confirm",
+                            role="alert",
+                            hidden=True,
+                        ),
                         ui.div(
                             ui.input_action_button(
                                 "save_scores",
@@ -1013,7 +1052,9 @@ def server(input: Inputs, output: Outputs, session: Session):
     configuration_state = reactive.Value[list[tuple[int, list[tuple[str, ...]]]]]([])
     selected_config = reactive.Value[int | None](None)
     generation_message = reactive.Value[tuple[str, str] | None](None)
-    scoreblad_path = reactive.Value[str | None](None)
+    # The sheet made in this session and its error belong to one date (R-10).
+    scoreblad_made = reactive.Value[tuple[str, str] | None](None)
+    scoreblad_error = reactive.Value[tuple[str, str] | None](None)
     history_refresh = reactive.Value(0)
     score_refresh = reactive.Value(0)
     score_message = reactive.Value[tuple[str, str] | None](None)
@@ -1110,7 +1151,7 @@ def server(input: Inputs, output: Outputs, session: Session):
     def today_overview():
         history_refresh()
         score_refresh()
-        scoreblad_path()
+        scoreblad_made()
         return _today_view(_today().isoformat(), current_publication())
 
     @render.ui
@@ -1609,17 +1650,9 @@ def server(input: Inputs, output: Outputs, session: Session):
         publish_message.set(("running", "Publiceren..."))
         ui.update_action_button("save_and_publish", disabled=True)
         try:
-            play_date = input.score_date()
-            # Reserve names typed on the Scorebladen tab are saved first. Their
-            # inputs only exist once that tab has rendered; without them the
-            # stored names stay as they are (an empty dict would erase them).
-            assignments = rendered_reserve_assignments(play_date) if play_date else None
-            if assignments is not None:
-                save_reserve_assignments(
-                    play_date,
-                    assignments,
-                    RESERVE_ASSIGNMENTS_FILE,
-                )
+            # Publishing never saves reserve names (review R-03, decision B3):
+            # the Scorebladen fields can still hold another date's names. Only
+            # the Scorebladen tab saves them.
             await asyncio.to_thread(trigger_mirror_workflow, DATA_DIR)
             publish_message.set((
                 "success",
@@ -1912,6 +1945,18 @@ def server(input: Inputs, output: Outputs, session: Session):
     def reserve_count_for_date(play_date):
         return required_reserve_count(play_date, str(HISTORY_FILE)) if play_date else 0
 
+    def show_saved_reserves(play_date):
+        """Put the saved names (an alias becomes the player's name) in the fields."""
+        saved = get_reserve_assignments(play_date, RESERVE_ASSIGNMENTS_FILE)
+        for slot_number in range(1, reserve_count_for_date(play_date) + 1):
+            ui.update_text(f"reserve{slot_number}", value=saved.get(f"Reserve {slot_number}", ""))
+
+    @reactive.effect
+    @reactive.event(input.score_date)
+    def forget_sheet_messages():
+        reserve_message.set(None)
+        scoreblad_error.set(None)
+
     @render.ui
     def reserve_fields():
         play_date = input.score_date()
@@ -1955,7 +2000,27 @@ def server(input: Inputs, output: Outputs, session: Session):
             return ui.HTML("")
         return ui.div(
             ui.input_action_button("save_reserve_names", "Bewaar reservenamen"),
+            ui.output_ui("reserve_unsaved"),
             ui.output_ui("reserve_status"),
+        )
+
+    @render.ui
+    def reserve_unsaved():
+        """Say when the fields differ from the saved names (decision B3)."""
+        history_refresh()
+        play_date = input.score_date()
+        typed = rendered_reserve_assignments(play_date) if play_date else None
+        if typed is None:
+            return ui.HTML("")
+        saved = get_reserve_assignments(play_date, RESERVE_ASSIGNMENTS_FILE)
+        saved = {slot: str(name).strip() for slot, name in saved.items() if str(name).strip()}
+        if typed == saved:
+            return ui.HTML("")
+        return ui.div(
+            "Niet bewaard: de reservenamen hierboven wijken af van wat bewaard is. "
+            "Klik op Bewaar reservenamen of Genereer scorebladen.",
+            class_="status score-warning",
+            role="status",
         )
 
     @render.ui
@@ -1963,8 +2028,7 @@ def server(input: Inputs, output: Outputs, session: Session):
         play_date = input.score_date()
         if not play_date:
             return ui.HTML("")
-        generated_path = scoreblad_path()
-        download_path = generated_path if generated_path and not generated_path.startswith("ERROR:") else _scoreblad_file_for_date(play_date)
+        download_path = _scoreblad_file_for_date(play_date, scoreblad_made())
         actions = [ui.input_action_button("make_scorebladen", "Genereer scorebladen", class_="btn-primary")]
         if download_path:
             actions.append(ui.download_button("download_scorebladen", "Download scorebladen"))
@@ -1982,6 +2046,7 @@ def server(input: Inputs, output: Outputs, session: Session):
                 current_reserve_assignments(play_date),
                 RESERVE_ASSIGNMENTS_FILE,
             )
+            show_saved_reserves(play_date)
             history_refresh.set(history_refresh() + 1)
             reserve_message.set(("success", f"Reservenamen voor {play_date} zijn opgeslagen."))
         except Exception as error:
@@ -1998,50 +2063,62 @@ def server(input: Inputs, output: Outputs, session: Session):
     @reactive.effect
     @reactive.event(input.make_scorebladen)
     def create_scorebladen():
+        play_date = input.score_date()
+        if not play_date:
+            return
+        scoreblad_error.set(None)
+        # The typed reserve names are saved first; an unknown name stops here
+        # with the same Dutch message as Bewaar reservenamen (R-07).
         try:
-            if not input.score_date():
-                raise ValueError("Kies eerst een speeldag.")
-            play_date = input.score_date()
             save_reserve_assignments(
                 play_date,
                 current_reserve_assignments(play_date),
                 RESERVE_ASSIGNMENTS_FILE,
             )
-            history_refresh.set(history_refresh() + 1)
-            scoreblad_path.set(
-                fill_scorebladen_from_history(
-                    play_date=play_date,
-                    history_filename=str(HISTORY_FILE),
-                    template_filename=str(SCOREBLAD_TEMPLATE),
-                    output_dir=str(SCOREBLAD_OUTPUT_DIR),
-                    reserve1=get_reserve_assignments(play_date, RESERVE_ASSIGNMENTS_FILE).get("Reserve 1"),
-                    reserve2=get_reserve_assignments(play_date, RESERVE_ASSIGNMENTS_FILE).get("Reserve 2"),
-                    reserve3=get_reserve_assignments(play_date, RESERVE_ASSIGNMENTS_FILE).get("Reserve 3"),
-                )
-            )
         except Exception as error:
-            scoreblad_path.set(f"ERROR: {error}")
+            scoreblad_error.set((
+                play_date, f"Scorebladen niet gemaakt. {_error_message(error)}"
+            ))
+            return
+        show_saved_reserves(play_date)
+        history_refresh.set(history_refresh() + 1)
+        reserves = get_reserve_assignments(play_date, RESERVE_ASSIGNMENTS_FILE)
+        try:
+            path = fill_scorebladen_from_history(
+                play_date=play_date,
+                history_filename=str(HISTORY_FILE),
+                template_filename=str(SCOREBLAD_TEMPLATE),
+                output_dir=str(SCOREBLAD_OUTPUT_DIR),
+                reserve1=reserves.get("Reserve 1"),
+                reserve2=reserves.get("Reserve 2"),
+                reserve3=reserves.get("Reserve 3"),
+            )
+        except (OSError, ValueError) as error:
+            scoreblad_error.set((play_date, f"Scorebladen maken mislukt: {error}"))
+            return
+        scoreblad_made.set((play_date, path))
 
     @render.ui
     def scoreblad_status():
-        path = scoreblad_path()
-        if not path:
-            return ui.HTML("")
-        if path.startswith("ERROR:"):
-            return ui.div(path, class_="status error-status")
-        return ui.div(f"Gemaakt: {Path(path).name}", class_="status")
+        play_date = input.score_date()
+        error = scoreblad_error()
+        if error and error[0] == play_date:
+            return ui.div(error[1], class_="status error-status", role="status")
+        made = scoreblad_made()
+        if made and made[0] == play_date:
+            return ui.div(f"Gemaakt: {Path(made[1]).name}", class_="status", role="status")
+        return ui.HTML("")
 
     @render.download(
-        filename=lambda: Path(
-            scoreblad_path()
-            or _scoreblad_file_for_date(input.score_date())
-            or "scorebladen.xlsx"
+        filename=lambda: (
+            _scoreblad_file_for_date(input.score_date(), scoreblad_made())
+            or Path("scorebladen.xlsx")
         ).name
     )
     async def download_scorebladen():
-        path = scoreblad_path() or _scoreblad_file_for_date(input.score_date())
-        if path and not (isinstance(path, str) and path.startswith("ERROR:")) and Path(path).exists():
-            yield Path(path).read_bytes()
+        path = _scoreblad_file_for_date(input.score_date(), scoreblad_made())
+        if path:
+            yield path.read_bytes()
 
 
 def _count_label(count, singular, plural):
