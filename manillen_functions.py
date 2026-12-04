@@ -189,10 +189,10 @@ def _load_pairings_history(play_date=None, history_filename=str(DATA_DIR / 'pair
                     table_number = int(row[1])
                 except ValueError:
                     continue
-                if table_number < 1 or table_number > 4:
-                    raise ValueError(f'Invalid table number {table_number} in history')
+                if table_number < 1:
+                    raise ValueError(f'Tafelnummer {table_number} op {play_date} is ongeldig.')
                 if table_number in pairings_by_table:
-                    raise ValueError(f'Duplicate table entry for table {table_number} on {play_date}')
+                    raise ValueError(f'Tafel {table_number} staat twee keer in de indeling van {play_date}.')
                 players = [
                     adapter.player_name(p)
                     for p in row[2].split('|')
@@ -200,16 +200,59 @@ def _load_pairings_history(play_date=None, history_filename=str(DATA_DIR / 'pair
                 ]
                 if len(players) != 4:
                     raise ValueError(
-                        f'Expected 4 players for table {table_number} on {play_date}, got {len(players)}'
+                        f'Tafel {table_number} op {play_date} heeft {len(players)} spelers in plaats van 4.'
                     )
                 pairings_by_table[table_number] = players
     except FileNotFoundError:
-        raise FileNotFoundError(f'History file not found: {history_filename}')
+        raise FileNotFoundError(f'De speeldagen ontbreken: {history_filename}')
 
     if not pairings_by_table:
-        raise ValueError(f'No pairings found for date {play_date} in {history_filename}')
+        raise ValueError(f'Er is geen indeling bewaard op {play_date}.')
 
     return [pairings_by_table[key] for key in sorted(pairings_by_table)]
+
+
+def scoreblad_file_for_date(play_date, output_dir, generated=None):
+    """The scorebladen file of ``play_date``, or None (review R-10).
+
+    ``generated`` is the ``(date, path)`` of the last sheet made in this
+    session; it only counts for that same date. Otherwise an earlier sheet of
+    the chosen date in ``output_dir`` is used.
+    """
+    if not play_date:
+        return None
+    if generated and generated[0] == play_date and Path(generated[1]).exists():
+        return str(generated[1])
+    path = Path(output_dir) / f"scorebladen{str(play_date).replace('-', '')}.xlsx"
+    return str(path) if path.exists() else None
+
+
+def _add_table_sheet(workbook, number):
+    """Copy the template sheet 'Tafel 1' for table ``number`` (review R-04).
+
+    ``copy_worksheet`` copies cells, styles, merged cells, sizes, margins and
+    page setup; the print area, header/footer, view and conditional formats
+    are copied here as well.
+    """
+    source = workbook['Tafel 1']
+    sheet = workbook.copy_worksheet(source)
+    sheet.title = f'Tafel {number}'
+    if source.print_area:
+        sheet.print_area = [area.split('!')[-1] for area in source.print_area.split(',')]
+    if source.print_title_rows:
+        sheet.print_title_rows = source.print_title_rows
+    if source.print_title_cols:
+        sheet.print_title_cols = source.print_title_cols
+    sheet.HeaderFooter = copy(source.HeaderFooter)
+    sheet.sheet_view.zoomScale = source.sheet_view.zoomScale
+    sheet.sheet_view.showGridLines = source.sheet_view.showGridLines
+    sheet.sheet_view.view = source.sheet_view.view
+    for formatting in source.conditional_formatting:
+        for rule in formatting.rules:
+            sheet.conditional_formatting.add(str(formatting.sqref), copy(rule))
+    for validation in source.data_validations.dataValidation:
+        sheet.add_data_validation(copy(validation))
+    return sheet
 
 
 def _get_reserve_substitutions(reserve1=None, reserve2=None, reserve3=None):
@@ -264,14 +307,16 @@ def fill_scorebladen(
     play_date = _normalize_play_date(play_date)
     template_path = Path(template_filename)
     if not template_path.exists():
-        raise FileNotFoundError(f"Template file not found: {template_path}")
+        raise FileNotFoundError(
+            f"Het sjabloon voor de scorebladen ontbreekt: {template_path.name}"
+        )
 
     if not isinstance(pairings, (list, tuple)):
         raise ValueError('pairings must be a list or tuple of table groups')
 
     table_count = len(pairings)
-    if table_count < 1 or table_count > 4:
-        raise ValueError('pairings must contain between 1 and 4 tables')
+    if table_count < 1:
+        raise ValueError('Er zijn geen tafels om scorebladen voor te maken.')
 
     reserve_substitutions = _get_reserve_substitutions(reserve1, reserve2, reserve3)
 
@@ -283,12 +328,18 @@ def fill_scorebladen(
     shutil.copy(template_path, output_path)
 
     wb = load_workbook(output_path)
+    if 'Tafel 1' not in wb.sheetnames:
+        raise ValueError("Het sjabloon voor de scorebladen heeft geen blad 'Tafel 1'.")
+    # Copy the still empty template sheet for every table it lacks (R-04).
+    for table_number in range(2, table_count + 1):
+        if f'Tafel {table_number}' not in wb.sheetnames:
+            _add_table_sheet(wb, table_number)
+    template_tables = 0
+    while f'Tafel {template_tables + 1}' in wb.sheetnames:
+        template_tables += 1
 
-    for table_index in range(4):
-        sheet_name = f'Tafel {table_index + 1}'
-        if sheet_name not in wb.sheetnames:
-            raise ValueError(f"Expected sheet '{sheet_name}' in template")
-        ws = wb[sheet_name]
+    for table_index in range(max(template_tables, table_count)):
+        ws = wb[f'Tafel {table_index + 1}']
         _clear_scoreblad_sheet(ws)
 
         if table_index >= table_count:

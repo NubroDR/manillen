@@ -29,6 +29,7 @@ from manillen_functions import (
     load_pair_counts,
     update_pairs_in_csv,
 )
+from manillen_core.safe_write import DataWriteError
 from manillen_core.reference_adapter import ReferenceAdapter
 from manillen_core.data_helpers import (
     load_pairing_counts as load_pairing_count_rows,
@@ -391,7 +392,8 @@ def test_versioned_reserve_assignment_rejects_unmapped_name_without_writing(
     )
     before = assignments_path.read_bytes()
 
-    with pytest.raises(ValueError, match="Unknown player name or alias"):
+    # Review R-07: a Dutch message that says how to register the guest.
+    with pytest.raises(DataWriteError, match="geen geregistreerde speler"):
         save_reserve_assignments(
             "2026-10-10",
             {"Reserve 1": "Unmapped guest"},

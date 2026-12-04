@@ -330,3 +330,9 @@ button, .btn { min-height: 44px; border-radius: var(--radius); font-weight: 700;
 .maintenance-steps code, .maintenance-technical { overflow-wrap: anywhere; word-break: break-word; }
 .maintenance-technical { white-space: pre-wrap; margin: var(--space-2) 0 0; padding: var(--space-2); border-radius: 8px; background: var(--surface-muted, rgba(127, 127, 127, 0.12)); }
 .maintenance-panel summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+
+/* Review R-09 and R-23: a choice for a draft conflict and a confirmation before saving. */
+.score-draft-conflict p, .score-confirm p { margin: 0; color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+.score-draft-conflict-list { margin: var(--space-1) 0 0; padding-left: 1.2rem; color: var(--ink); overflow-wrap: anywhere; }
+.score-draft-conflict .action-row, .score-confirm .action-row { margin-top: var(--space-1); }
+.score-actions .score-confirm { padding: 8px 10px; }

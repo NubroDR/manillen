@@ -7,7 +7,7 @@ from pathlib import Path
 from data_paths import DATA_DIR
 from manillen_core.data_helpers import load_pairing_history
 from manillen_core.reference_adapter import ReferenceAdapter
-from manillen_core.safe_write import replace_csv_files
+from manillen_core.safe_write import DataWriteError, replace_csv_files
 from manillen_core.reference_helpers import (
     is_reserve_reference,
     reserve_reference_token,
@@ -91,6 +91,16 @@ def save_reserve_assignments(
     selected_date = _date_value(play_date)
     path = Path(assignments_filename)
     adapter = ReferenceAdapter.for_data_file(path)
+    if adapter.is_versioned:
+        # A reserve must be a registered player (review R-07, decision B4).
+        for slot, name in sorted(assignments.items()):
+            clean_name = str(name).strip()
+            if clean_name and adapter.find_player_id(clean_name) is None:
+                raise DataWriteError(
+                    f"'{clean_name}' ({slot}) is geen geregistreerde speler. Voeg die eerst "
+                    "toe in Beheer > Spelers (actief, niet in de pool) en bewaar dan opnieuw. "
+                    "Er is niets bewaard."
+                )
     headers = ("Date", "Slot", "PlayerID") if adapter.is_versioned else ASSIGNMENT_HEADERS
     rows = []
     if path.exists():

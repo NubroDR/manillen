@@ -15,14 +15,25 @@ def test_score_entry_script_validates_and_keeps_drafts():
     assert "localStorage" in script
     # Shiny triggers output events through jQuery.
     assert 'jQuery?.(document).on("shiny:value"' in script
+    # R-09: a draft remembers the saved value it was typed over, is offered as
+    # a choice when that value changed, and expires after two days.
+    assert "base: input.defaultValue" in script
+    assert "draft.base !== input.defaultValue" in script
+    assert "2 * 24 * 60 * 60 * 1000" in script
+    assert "Op een ander toestel is intussen" in script
+    # R-23: changed games without 101 are confirmed once before saving.
+    assert "gamesWithout101" in script and "stopImmediatePropagation" in script
+    app_source = (ROOT / "app.py").read_text(encoding="utf-8")
+    assert 'data_draft_choice="mine"' in app_source
+    assert 'data_score_confirm="yes"' in app_source
 
 
 def test_app_offers_save_and_publish_without_erasing_reserve_names():
     app_source = (ROOT / "app.py").read_text(encoding="utf-8")
     assert '"save_and_publish"' in app_source
     assert "@reactive.event(input.save_and_publish)" in app_source
-    # Publishing only saves reserve names when the Scorebladen inputs exist.
-    assert "rendered_reserve_assignments(play_date) if play_date else None" in app_source
+    # Publishing never saves reserve names (R-03); see tests/test_speelavond.py.
+    assert "Publishing never saves reserve names" in app_source
     assert "SCORE_ENTRY_JS" in app_source
     assert "score_validation" not in app_source
 
