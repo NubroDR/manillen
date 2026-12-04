@@ -4,8 +4,7 @@ import argparse
 import csv
 import hashlib
 import json
-import re
-import unicodedata
+import logging
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
@@ -32,7 +31,7 @@ from manillen_core.profile_helpers import (
     standing_position,
 )
 from manillen_core.reference_adapter import ReferenceAdapter
-from manillen_core.reference_helpers import is_reserve_reference
+from manillen_core.reference_helpers import is_reserve_reference, name_key
 from manillen_core.season_helpers import (
     MIN_GAMES_FOR_AWARD,
     compute_closed_season_awards,
@@ -43,17 +42,16 @@ from manillen_core.season_helpers import (
 )
 
 
+LOGGER = logging.getLogger(__name__)
+
+
 def _season_key(season):
     return quote(str(season), safe="-_.~")
 
 
 def _player_slug(name):
-    candidate = unicodedata.normalize("NFKD", str(name).strip())
-    candidate = "".join(ch for ch in candidate if not unicodedata.combining(ch))
-    candidate = candidate.casefold().replace("&", " and ")
-    candidate = re.sub(r"[^a-z0-9]+", "-", candidate)
-    candidate = candidate.strip("-")
-    return candidate or "speler"
+    # The beheer-app refuses names whose key another player uses (R-12).
+    return name_key(name) or "speler"
 
 
 def _team_players(value):
@@ -561,7 +559,13 @@ def build_snapshot(data_dir):
         if any(owner != profile_key for owner in owners) or (
             route_owner.get(alias_slug, profile_key) != profile_key
         ):
-            raise ValueError(f"Player profile slug collision: {alias_slug}")
+            # An older alias with another player's link (R-12): that link
+            # keeps going to the other player; publishing goes on.
+            LOGGER.warning(
+                "Player profile link %s belongs to another player; alias route skipped.",
+                alias_slug,
+            )
+            continue
         profile_routes[alias_slug] = route
         if alias_slug != route:
             files[f"players/{alias_slug}.json"] = files[f"players/{route}.json"]

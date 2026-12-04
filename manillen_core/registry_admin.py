@@ -1,9 +1,10 @@
 """Player and location management on the active ID version (beheer-app, 7D).
 
-Every change rewrites one CSV of the active version atomically, then checks the
-whole version with ``validate_version_directory``; on a failed check the old
-file is put back. Names are compared like the reference adapter compares them,
-so a new name may not equal another player's name or alias.
+Every change goes through ``safe_write.replace_csv_files``: the new version is
+validated first and only then written. A new name or alias may not share its
+``name_key`` (accents, case, spaces and punctuation ignored, like the profile
+link on the public site) with another player's name or alias (review R-12),
+and may not contain HTML or start like a spreadsheet formula (R-14).
 """
 
 import csv
@@ -15,6 +16,7 @@ from manillen_core.safe_write import replace_csv_files
 from manillen_core.reference_helpers import (
     generate_reference_id,
     is_reserve_reference,
+    name_key,
     normalize_reference_name,
 )
 
@@ -61,6 +63,11 @@ def _write_validated(directory, changes):
     })
 
 
+# A spreadsheet reads a cell that starts with one of these as a formula.
+FORMULA_STARTS = ("=", "+", "-", "@")
+ALIAS_SOURCE = "beheer"
+
+
 def _clean_name(name, label):
     name = " ".join(str(name or "").split())
     if not name:
@@ -69,17 +76,25 @@ def _clean_name(name, label):
         raise RegistryError(f"Een {label} mag hoogstens 60 tekens hebben.")
     if "|" in name or is_reserve_reference(name):
         raise RegistryError(f"'{name}' kan niet als {label} gebruikt worden.")
+    if "<" in name or ">" in name:
+        raise RegistryError(f"Een {label} mag geen < of > bevatten.")
+    if name.startswith(FORMULA_STARTS):
+        raise RegistryError(
+            f"Een {label} mag niet beginnen met =, +, - of @ (Excel leest dat als formule)."
+        )
+    if not name_key(name):
+        raise RegistryError(f"Een {label} moet minstens één letter of cijfer bevatten.")
     return name
 
 
 def _owner_of(name, rows, aliases, id_column):
-    """The ID that already uses this name or alias, if any."""
-    normalized = normalize_reference_name(name)
+    """The ID whose name or alias shares the name key (R-12), if any."""
+    key = name_key(name)
     for row in rows:
-        if normalize_reference_name(row["Name"]) == normalized:
+        if name_key(row["Name"]) == key:
             return row[id_column]
     for row in aliases:
-        if normalize_reference_name(row["Alias"]) == normalized:
+        if name_key(row["Alias"]) == key:
             return row[id_column]
     return None
 
@@ -113,6 +128,69 @@ def list_locations(data_root=DATA_DIR):
         ({"id": row["LocationID"], "name": row["Name"], "active": row["Active"] == "1"} for row in rows),
         key=lambda row: row["name"].casefold(),
     )
+
+
+def list_player_aliases(data_root=DATA_DIR):
+    """``{PlayerID: [{"alias", "source", "removable"}]}``, sorted by alias.
+
+    Only aliases added in Beheer can be removed there; aliases from a rename
+    or the migration keep old names and links working.
+    """
+    aliases = {}
+    for row in _read(_version_dir(data_root), "player_aliases.csv"):
+        aliases.setdefault(row["PlayerID"], []).append({
+            "alias": row["Alias"],
+            "source": row["Source"],
+            "removable": row["Source"] == ALIAS_SOURCE,
+        })
+    for items in aliases.values():
+        items.sort(key=lambda item: item["alias"].casefold())
+    return aliases
+
+
+def add_player_alias(player_id, alias, data_root=DATA_DIR):
+    """Register another spelling of a player's name, for example an old name.
+
+    Refused when the alias shares its name key with another player, or when
+    this player already has exactly this name or alias. A spelling that only
+    adds or drops accents of the player's own names is allowed, because a
+    lookup is exact and an old list may spell the name without accents.
+    """
+    alias = _clean_name(alias, "schrijfwijze")
+    directory, filename, alias_file, id_column, rows, aliases = _load("player", data_root)
+    player = next((row for row in rows if row[id_column] == player_id), None)
+    if player is None:
+        raise RegistryError("Onbekende speler; herlaad de pagina.")
+    owner = _owner_of(alias, rows, aliases, id_column)
+    if owner is not None and owner != player_id:
+        other = next((row["Name"] for row in rows if row[id_column] == owner), owner)
+        raise RegistryError(f"'{alias}' is al in gebruik bij {other}.")
+    normalized = normalize_reference_name(alias)
+    own = [player["Name"]] + [row["Alias"] for row in aliases if row[id_column] == player_id]
+    if any(normalize_reference_name(name) == normalized for name in own):
+        raise RegistryError(f"'{alias}' is al een naam of schrijfwijze van {player['Name']}.")
+    aliases.append({"Alias": alias, id_column: player_id, "Source": ALIAS_SOURCE})
+    _write_validated(directory, {alias_file: aliases})
+    return alias
+
+
+def remove_player_alias(player_id, alias, data_root=DATA_DIR):
+    """Remove an alias that was added in Beheer."""
+    directory, _, alias_file, id_column, _, aliases = _load("player", data_root)
+    normalized = normalize_reference_name(alias)
+    match = next(
+        (row for row in aliases
+         if row[id_column] == player_id and normalize_reference_name(row["Alias"]) == normalized),
+        None,
+    )
+    if match is None:
+        raise RegistryError("Onbekende schrijfwijze; herlaad de pagina.")
+    if match["Source"] != ALIAS_SOURCE:
+        raise RegistryError(
+            f"'{match['Alias']}' komt van een hernoeming of de migratie en blijft staan, "
+            "zodat oude namen en links blijven werken."
+        )
+    _write_validated(directory, {alias_file: [row for row in aliases if row is not match]})
 
 
 def _add(kind, name, data_root, extra):

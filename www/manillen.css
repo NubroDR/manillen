@@ -336,3 +336,13 @@ button, .btn { min-height: 44px; border-radius: var(--radius); font-weight: 700;
 .score-draft-conflict-list { margin: var(--space-1) 0 0; padding-left: 1.2rem; color: var(--ink); overflow-wrap: anywhere; }
 .score-draft-conflict .action-row, .score-confirm .action-row { margin-top: var(--space-1); }
 .score-actions .score-confirm { padding: 8px 10px; }
+
+/* Fase 3: other spellings of a player in the player dialog. */
+.alias-section { margin: var(--space-3) 0; padding-top: var(--space-2); border-top: 1px solid var(--line); }
+.alias-section h5 { margin: 0 0 4px; font-size: 1rem; font-weight: 700; }
+.alias-list { display: grid; gap: var(--space-1); margin: var(--space-1) 0; padding: 0; list-style: none; }
+.alias-list .playday-info { min-width: 0; overflow-wrap: anywhere; }
+.alias-add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-1); }
+.alias-add .form-group { flex: 1 1 200px; margin: 0; }
+.alias-add .shiny-input-container { width: 100%; }
+.alias-add .btn { min-height: 44px; }

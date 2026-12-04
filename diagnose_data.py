@@ -20,6 +20,7 @@ from pathlib import Path
 
 from data_paths import ACTIVE_VERSION_MANIFEST, DATA_DIR, active_data_dir, validate_active_data
 from manillen_core.reference_helpers import normalize_reference_name, reserve_reference_token
+from manillen_core.season_helpers import _canonical_player
 
 
 RECENT_PLAYDAYS = 10
@@ -221,6 +222,28 @@ def diagnose(data_root=DATA_DIR):
         (name, sorted(labels)) for name, labels in outside_pool.items()
     )
 
+    # Gate for Fase 3 step 3: legacy award names that the registry (name or
+    # alias -> PlayerID -> current name) links to someone else than today's
+    # name rule in season_helpers._canonical_player does. Zero means step 3
+    # changes no award. This check goes away together with that rule.
+    pool_names = [names_by_id[player] for player in pool] if versioned else list(pool)
+    changing = {}
+    for row in _read_rows(data_root / "seasons_history.csv") or []:
+        label = (row.get("Season") or "").strip()
+        for field in AWARD_FIELDS:
+            for name in _split_players(row.get(field)):
+                today = _canonical_player(name, pool_names)
+                player = lookup.get(normalize_reference_name(name))
+                registry = names_by_id.get(player, player) if versioned else player
+                registry = registry or name
+                if today != registry:
+                    changing.setdefault((name, today, registry), set()).add(label)
+    result["award_names_changing"] = sorted(
+        (name, today, registry, sorted(labels))
+        for (name, today, registry), labels in changing.items()
+    )
+    result["registered_names"] = sorted(set(names))
+
     # R-06: closed seasons from the tool, whose awards follow the current pool.
     result["closed_seasons"] = sorted(
         (row.get("Season") or "").strip() for row in seasons
@@ -319,6 +342,20 @@ def format_report(result, counts_only=False):
             lambda item: item)
     section("9. Spellen zonder 101 punten (R-23)", result["games_without_101"],
             lambda item: f"{item[0]} tafel {item[1]} spel {item[2]}: {item[3]}")
+
+    registered = set(result["registered_names"])
+
+    def changing(item):
+        name, today, registry, labels = item
+        now = f"nu bij {today}" if today in registered else f"nu als oud-speler {today}"
+        later = (f"straks bij {registry}" if registry in registered
+                 else "straks een oud-speler zonder registratie")
+        return f"{name}: {now}, {later} (seizoenen: {', '.join(labels)})"
+
+    section("10. Oude prijsnamen die na Fase 3 anders gekoppeld worden",
+            result["award_names_changing"], changing)
+    if result["award_names_changing"]:
+        lines.append("   Voeg in Beheer > Spelers een schrijfwijze toe waar de koppeling niet klopt.")
     lines.append("")
     lines.append(f"Totaal opvallende punten: {count_problems(result)}")
     return "\n".join(lines)
