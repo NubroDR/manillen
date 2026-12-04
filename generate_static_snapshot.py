@@ -336,7 +336,7 @@ def build_snapshot(data_dir):
     legacy_seasons = load_legacy_seasons(
         legacy_seasons_path,
         legacy_playdays_path,
-        players,
+        adapter,
     )
     current_seasons = {
         row["Season"]: row for row in seasons
@@ -445,6 +445,7 @@ def build_snapshot(data_dir):
         players,
         legacy_seasons_path,
         tuple(sorted(tool_awards.items())),
+        adapter,
     )
     all_season_payload = _season_snapshot(
         None,

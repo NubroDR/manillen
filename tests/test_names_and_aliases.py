@@ -139,3 +139,52 @@ def test_an_alias_that_shares_a_profile_link_does_not_stop_the_snapshot(store, c
 
     assert files["players/bob.json"]["name"] == "Bob"
     assert "Player profile link bob" in caplog.text
+
+
+def _legacy_awards(data_root, **awards):
+    row = {"Season": "2019-2020", "SeasonNumber": "1", "Pool": "8",
+           "Gold": "", "Silver": "", "Bronze": "", "RedLantern": ""}
+    row.update(awards)
+    with (Path(data_root) / "seasons_history.csv").open("w", encoding="utf-8", newline="") as file:
+        writer = csv.DictWriter(file, fieldnames=list(row))
+        writer.writeheader()
+        writer.writerow(row)
+
+
+def test_a_renamed_player_keeps_the_legacy_awards_in_one_row(store):  # noqa: F811
+    """R-05: old award names reach today's name through the registry."""
+    _legacy_awards(store, Gold="Alice", Silver="Bob", Bronze="Alice")
+    _, before = build_snapshot(store)
+    alice = ReferenceAdapter(store).player_id("Alice")
+    registry_admin.rename_player(alice, "Alicia", store)
+
+    _, files = build_snapshot(store)
+
+    hall = {row["Player"]: row for row in files["hall-of-fame.json"]}
+    assert "Alice" not in hall
+    assert (hall["Alicia"]["Gold"], hall["Alicia"]["Bronze"]) == (1, 1)
+    assert len(files["hall-of-fame.json"]) == len(before["hall-of-fame.json"])
+    assert files["players/alicia.json"]["awards"] == before["players/alice.json"]["awards"]
+
+
+def test_a_legacy_award_name_only_links_through_a_name_or_alias(store):  # noqa: F811
+    """R-17: no guessing; an unknown name stays a former player until an alias says so."""
+    _legacy_awards(store, Gold="Bob Vroeger")
+
+    _, files = build_snapshot(store)
+    hall = {row["Player"]: row for row in files["hall-of-fame.json"]}
+    assert hall["Bob Vroeger"]["Gold"] == 1 and not hall["Bob Vroeger"]["InPool"]
+    assert hall["Bob"]["Gold"] == 0
+
+    registry_admin.add_player_alias(ReferenceAdapter(store).player_id("Bob"), "Bob Vroeger", store)
+    _, files = build_snapshot(store)
+    hall = {row["Player"]: row for row in files["hall-of-fame.json"]}
+    assert "Bob Vroeger" not in hall
+    assert hall["Bob"]["Gold"] == 1 and hall["Bob"]["InPool"]
+
+
+def test_the_award_code_holds_no_player_names():
+    """R-17: the old name mappings and the last-word rule are gone."""
+    source = (ROOT / "manillen_core" / "season_helpers.py").read_text(encoding="utf-8")
+    assert "_canonical_player" not in source
+    assert "rsplit(" not in source

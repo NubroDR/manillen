@@ -1,10 +1,13 @@
 import csv
+import hashlib
+import json
 import shutil
 from pathlib import Path
 
 import pytest
 
 from manillen_core import safe_write
+from manillen_core.reference_adapter import ReferenceAdapter
 
 from manillen_functions import save_pairings_history
 from manillen_core.data_helpers import (
@@ -13,6 +16,9 @@ from manillen_core.data_helpers import (
     load_pairing_records,
 )
 from manillen_core.score_helpers import compute_standings
+from data_paths import VERSIONED_FILES
+from manillen_core.reference_helpers import ID_ALPHABET
+from versioned_data import VERSIONED_SCHEMAS
 from manillen_core.season_helpers import (
     MIN_GAMES_FOR_AWARD,
     append_season_and_close_current,
@@ -37,6 +43,40 @@ def write_csv(path, fieldnames, rows):
         writer = csv.DictWriter(file, fieldnames=fieldnames)
         writer.writeheader()
         writer.writerows(rows)
+
+
+def write_id_version(data_root, pool, aliases):
+    """An active ID version: the pool, former players and aliases to names."""
+    version_dir = data_root / "versions" / "v_legacy1"
+    version_dir.mkdir(parents=True)
+    names = list(dict.fromkeys([*pool, *aliases.values()]))
+    ids = {
+        name: f"plr_aaa{ID_ALPHABET[index // 31]}{ID_ALPHABET[index % 31]}"
+        for index, name in enumerate(names)
+    }
+    rows = {filename: [] for filename in VERSIONED_FILES}
+    rows["players.csv"] = [
+        {"PlayerID": ids[name], "Name": name,
+         "PoolMember": str(int(name in pool)), "Active": str(int(name in pool))}
+        for name in names
+    ]
+    rows["player_aliases.csv"] = [
+        {"Alias": alias, "PlayerID": ids[name], "Source": "legacy"}
+        for alias, name in aliases.items() if alias != name
+    ]
+    rows["seasons.csv"] = [{"Season": "2026-2027", "SeasonNumber": "1",
+                            "SeasonStartYear": "2026", "Status": "actief"}]
+    for filename in VERSIONED_FILES:
+        write_csv(version_dir / filename, VERSIONED_SCHEMAS[filename], rows[filename])
+    (data_root / "active-version.json").write_text(json.dumps({
+        "manifest_version": 1,
+        "active_version": "v_legacy1",
+        "files": {
+            filename: hashlib.sha256((version_dir / filename).read_bytes()).hexdigest()
+            for filename in VERSIONED_FILES
+        },
+    }), encoding="utf-8")
+    return data_root
 
 
 def test_old_history_loads_and_migration_adds_default_season_once(tmp_path):
@@ -201,7 +241,9 @@ def test_tool_awards_use_point_diff_before_games_played():
     assert "Reserve 1*" not in awards.values()
 
 
-def test_legacy_season_awards_can_be_canonicalized_to_the_player_pool(tmp_path):
+def test_legacy_award_names_without_an_id_version_match_only_exact_names(tmp_path):
+    """Without a registry nothing is guessed: no last word is dropped (R-17)."""
+    (tmp_path / "AllPlayers.csv").write_text("Gilbert\nMarc\nJosé\n", encoding="utf-8")
     seasons = tmp_path / "seasons_history.csv"
     write_csv(seasons, [
         "Season", "SeasonNumber", "Pool", "Gold", "Silver", "Bronze", "RedLantern",
@@ -209,17 +251,17 @@ def test_legacy_season_awards_can_be_canonicalized_to_the_player_pool(tmp_path):
         "Season": "2024-2025",
         "SeasonNumber": 10,
         "Pool": 4,
-        "Gold": "Gilbert W",
-        "Silver": "Marc G",
-        "Bronze": "Gilbert W | Marc G",
-        "RedLantern": "José B",
+        "Gold": "gilbert",
+        "Silver": "Marc  G",
+        "Bronze": "Gilbert | Marc G",
+        "RedLantern": "José",
     }])
 
-    rows = load_legacy_seasons(seasons, pool_players=["Gilbert", "Marc", "José"])
+    rows = load_legacy_seasons(seasons, reference_adapter=ReferenceAdapter(tmp_path))
 
     assert rows[0]["Gold"] == "Gilbert"
-    assert rows[0]["Silver"] == "Marc"
-    assert rows[0]["Bronze"] == "Gilbert | Marc"
+    assert rows[0]["Silver"] == "Marc G"
+    assert rows[0]["Bronze"] == "Gilbert | Marc G"
     assert rows[0]["RedLantern"] == "José"
 
 
@@ -378,6 +420,11 @@ def test_standings_filter_by_season_and_specific_play_day(tmp_path):
 
 
 def test_hall_of_fame_totals_match_fixture(tmp_path):
+    """The legacy award names reach their players through registered aliases.
+
+    `legacy_award_aliases.csv` holds the spellings the registry records for the
+    old award names (review R-05, R-17); nothing in the code maps names.
+    """
     source = Path(__file__).parent / "fixtures"
     for filename in ("AllPlayers.csv", "seasons_history.csv", "hall_of_fame_check.csv"):
         shutil.copyfile(source / filename, tmp_path / filename)
@@ -386,7 +433,10 @@ def test_hall_of_fame_totals_match_fixture(tmp_path):
         for line in (tmp_path / "AllPlayers.csv").read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
-    actual = compute_legacy_hall_of_fame(tmp_path / "seasons_history.csv", pool)
+    with (source / "legacy_award_aliases.csv").open(encoding="utf-8", newline="") as file:
+        aliases = {row["Alias"]: row["Name"] for row in csv.DictReader(file)}
+    adapter = ReferenceAdapter(write_id_version(tmp_path / "store", pool, aliases))
+    actual = compute_legacy_hall_of_fame(tmp_path / "seasons_history.csv", pool, adapter)
     expected = {}
     with (tmp_path / "hall_of_fame_check.csv").open(encoding="utf-8", newline="") as file:
         for row in csv.DictReader(file):
@@ -407,7 +457,7 @@ def test_hall_of_fame_totals_match_fixture(tmp_path):
     for name, row in expected.items():
         totals = {key: row[key] for key in zero_awards}
         assert actual.get(name, zero_awards) == totals
-    hall = compute_hall_of_fame(pool, tmp_path / "seasons_history.csv")
+    hall = compute_hall_of_fame(pool, tmp_path / "seasons_history.csv", (), adapter)
     assert {row["Player"] for row in hall if row["InPool"]} == set(pool)
     assert any(not row["InPool"] for row in hall)
     hall_by_name = {row["Player"]: row for row in hall}
