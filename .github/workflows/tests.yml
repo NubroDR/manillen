@@ -33,4 +33,22 @@ jobs:
         run: pip install -r requirements-dev.txt
 
       - name: Run tests
-        run: python -m pytest -q -rs
+        run: python -m pytest -q -rs --junitxml=pytest-report.xml
+
+      # Annotations are readable without signing in, unlike the job log.
+      - name: Annotate failed tests
+        if: failure()
+        run: |
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          report = Path("pytest-report.xml")
+          if report.exists():
+              for case in ET.parse(report).iter("testcase"):
+                  for problem in [*case.iter("failure"), *case.iter("error")]:
+                      title = f"{case.get('classname')}.{case.get('name')}"
+                      text = (problem.text or problem.get("message") or "")[-3000:]
+                      text = text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+                      print(f"::error title={title}::{text}")
+          PY
