@@ -471,10 +471,11 @@ function standingsView(data, route, params) {
   if (!rows.length) return emptyState("Nog geen scores gevonden.");
   const medalClasses = ["rank-gold", "rank-silver", "rank-bronze"];
   const medalEmojis = ["🥇", "🥈", "🥉"];
-  // Medals and the lantern only go to rows that compete for awards: pool
-  // players with enough games, never reserves (review R-16). A snapshot
-  // without the flag falls back to everyone with games.
-  const competing = rows
+  // Medals and the lantern only in the season standings (all playdays), and
+  // only for rows that compete for awards: pool players with enough games,
+  // never reserves (review R-16). A snapshot without the flag falls back to
+  // everyone with games. A single playday gets no medals.
+  const competing = validDate ? [] : rows
     .map((row, index) => ((row.eligible ?? row.gamesPlayed > 0) ? index : -1))
     .filter((index) => index >= 0);
   const placeOf = new Map(competing.slice(0, 3).map((rowIndex, place) => [rowIndex, place]));
@@ -507,7 +508,9 @@ function standingsView(data, route, params) {
   ));
   root.append(element(
     "p",
-    "* = reservespeler. Medailles en 🏮 alleen voor poolspelers met minstens 3 spellen.",
+    validDate
+      ? "* = reservespeler."
+      : "* = reservespeler. Medailles en 🏮 alleen voor poolspelers met minstens 3 spellen.",
     "reserve-footnote",
   ));
   return root;
