@@ -98,7 +98,9 @@ def assert_legacy_data_compatible(data_root=DATA_DIR):
 def data_path(filename, data_root=DATA_DIR):
     """Resolve a file to its active version or to the datastore root."""
     filename = os.fspath(filename)
-    if Path(filename).name != filename or filename in ("", ".", ".."):
+    # A backslash is a separator on Windows but a plain character on Linux (the
+    # NAS); refuse it everywhere so the rule does not depend on the platform.
+    if Path(filename).name != filename or "\\" in filename or filename in ("", ".", ".."):
         raise ValueError(f"Data filename must be a simple filename: {filename!r}")
     data_root = Path(data_root).resolve()
     if filename in VERSIONED_FILES:
