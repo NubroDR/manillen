@@ -471,13 +471,23 @@ function standingsView(data, route, params) {
   if (!rows.length) return emptyState("Nog geen scores gevonden.");
   const medalClasses = ["rank-gold", "rank-silver", "rank-bronze"];
   const medalEmojis = ["🥇", "🥈", "🥉"];
-  const activeIndices = rows
-    .map((row, index) => (row.gamesPlayed > 0 ? index : -1))
+  // Medals and the lantern only go to rows that compete for awards: pool
+  // players with enough games, never reserves (review R-16). A snapshot
+  // without the flag falls back to everyone with games.
+  const competing = rows
+    .map((row, index) => ((row.eligible ?? row.gamesPlayed > 0) ? index : -1))
     .filter((index) => index >= 0);
-  const lastActiveIndex = activeIndices.length ? activeIndices[activeIndices.length - 1] : -1;
+  const placeOf = new Map(competing.slice(0, 3).map((rowIndex, place) => [rowIndex, place]));
+  const lastActiveIndex = competing.length ? competing[competing.length - 1] : -1;
+  const medal = (index) => (placeOf.has(index) ? placeOf.get(index) : -1);
   const bodyRows = rows.map((row, index) => [
     cell("#", index + 1, "numeric"),
-    playerCell("Speler", row.player, "", medalEmojis[index] || (index === lastActiveIndex ? "🏮" : "")),
+    playerCell(
+      "Speler",
+      row.player,
+      "",
+      medalEmojis[medal(index)] || (index === lastActiveIndex ? "🏮" : ""),
+    ),
     cell("Gewonnen", row.wins, "numeric"),
     cell("Gespeeld", row.gamesPlayed, "numeric"),
     cell("Voor", row.pointsFor, "numeric"),
@@ -485,7 +495,7 @@ function standingsView(data, route, params) {
     cell("Saldo", row.pointDiff, "numeric"),
   ]);
   const rowClasses = rows.map((_, index) => (
-    medalClasses[index] || (index === lastActiveIndex ? "rank-lantern" : "")
+    medalClasses[medal(index)] || (index === lastActiveIndex ? "rank-lantern" : "")
   ));
   const root = element("div");
   root.append(table(
@@ -495,7 +505,11 @@ function standingsView(data, route, params) {
     rowClasses,
     ["numeric", "", "numeric", "numeric", "numeric", "numeric", "numeric"],
   ));
-  root.append(element("p", "* = reservespeler.", "reserve-footnote"));
+  root.append(element(
+    "p",
+    "* = reservespeler. Medailles en 🏮 alleen voor poolspelers met minstens 3 spellen.",
+    "reserve-footnote",
+  ));
   return root;
 }
 

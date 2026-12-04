@@ -492,7 +492,7 @@ def test_snapshot_is_deterministic_json_only_and_never_changes_source(tmp_path):
     }
     standings_keys = {
         "player", "wins", "gamesPlayed", "pointsFor", "pointsAgainst",
-        "pointDiff",
+        "pointDiff", "eligible",
     }
     score_keys = {
         "date", "table", "game", "team1Players", "team2Players",

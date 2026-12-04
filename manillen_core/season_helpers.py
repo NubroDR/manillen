@@ -343,12 +343,19 @@ def compute_legacy_hall_of_fame(seasons_path, pool_players):
     return totals
 
 
+def is_award_eligible(row, pool_players, minimum_games=MIN_GAMES_FOR_AWARD):
+    """Whether a standings row competes for awards: a pool player (not a
+    reserve) with at least ``minimum_games`` games. The season awards and the
+    medals in the public standings use this one rule (review R-16, B6)."""
+    pool = {str(name).casefold() for name in pool_players}
+    return row["player"].casefold() in pool and row["games_played"] >= minimum_games
+
+
 def compute_tool_awards(standings, pool_players, minimum_games=MIN_GAMES_FOR_AWARD):
     pool_by_fold = {str(name).casefold(): str(name) for name in pool_players}
     eligible = [
         row for row in standings
-        if row["player"].casefold() in pool_by_fold
-        and row["games_played"] >= minimum_games
+        if is_award_eligible(row, pool_players, minimum_games)
     ]
     eligible.sort(key=lambda row: (
         -row["wins"],
