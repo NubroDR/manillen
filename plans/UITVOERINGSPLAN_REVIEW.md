@@ -1,7 +1,7 @@
 # Uitvoeringsplan: herstel van de reviewbevindingen
 
-**Status (2026-12-03):** beslispunten genomen (§2); nog niets uitgevoerd. Bron: [REVIEW_BEVINDINGEN.md](./REVIEW_BEVINDINGEN.md) (R-01 – R-31). Bevindingen en plan staan op branch `feature/review`.
-**Volgende concrete stap:** Fase 0 op een eigen branch (`feature/review-fase-0`).
+**Status (2026-12-04):** beslispunten genomen (§2); Fase 0 uitgevoerd (zie §8), de CI-run en de diagnose op de NAS staan nog open. Bron: [REVIEW_BEVINDINGEN.md](./REVIEW_BEVINDINGEN.md) (R-01 – R-31). Bevindingen en plan staan op branch `feature/review`.
+**Volgende concrete stap:** groene CI-run op `feature/review` bevestigen; daarna laat de gebruiker `diagnose_data.py --alleen-aantallen` op de NAS draaien, en begint Fase 1 (op akkoord van de gebruiker ook op `feature/review`).
 
 ## 1. Doel en werkafspraken
 
@@ -290,7 +290,7 @@ Tot Fase 1 en 2 live zijn, voorkomen deze afspraken de ergste gevolgen:
 | Fase | Status | Datum | Branch/commit | Opmerking |
 |---|---|---|---|---|
 | Beslispunten | klaar | 2026-12-03 | `feature/review` | B1–B9 genomen; B4 wijkt af van de aanbeveling |
-| 0 | open | | | |
+| 0 | klaar (CI-run en NAS-diagnose open) | 2026-12-04 | `feature/review` | CI `tests.yml`; entrypoint-tests vinden Git Bash (ook via `MANILLEN_GIT_BASH_ROOT`) en draaien lokaal mee; pins shiny 1.7.0, htmltools 0.7.0, openpyxl 3.1.5, pytest 9.1.1, image `python:3.12.16-slim`; `diagnose_data.py` alleen-lezen met tests (bestanden byte-gelijk). Lokaal 187 geslaagd, 0 overgeslagen. Alleen directe dependencies zijn gepind, transitieve nog niet. |
 | 1 | open | | | |
 | 2 | open | | | |
 | 3 | open | | | |

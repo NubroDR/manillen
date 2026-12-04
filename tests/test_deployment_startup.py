@@ -6,17 +6,32 @@ from pathlib import Path
 import pytest
 
 
+def _git_bash_roots():
+    """Candidate Git for Windows installation folders, most specific first."""
+    configured = os.environ.get("MANILLEN_GIT_BASH_ROOT")
+    if configured:
+        yield Path(configured)
+    git = shutil.which("git")
+    if git:
+        yield Path(git).resolve().parents[1]
+    for variable in ("ProgramW6432", "ProgramFiles", "LOCALAPPDATA"):
+        base = os.environ.get(variable)
+        if base:
+            yield Path(base) / "Git"
+            yield Path(base) / "Programs" / "Git"
+
+
 def _shell_paths():
     if os.name == "nt":
-        git = shutil.which("git")
-        if not git:
-            pytest.skip("Git Bash is required to exercise docker-entrypoint.sh.")
-        git_root = Path(git).resolve().parents[1]
-        bash = git_root / "bin" / "bash.exe"
-        cygpath = git_root / "usr" / "bin" / "cygpath.exe"
-        if not bash.is_file() or not cygpath.is_file():
-            pytest.skip("Git Bash and cygpath are required to exercise the entrypoint.")
-        return [str(bash), "--noprofile", "--norc"], cygpath
+        for git_root in _git_bash_roots():
+            bash = git_root / "bin" / "bash.exe"
+            cygpath = git_root / "usr" / "bin" / "cygpath.exe"
+            if bash.is_file() and cygpath.is_file():
+                return [str(bash), "--noprofile", "--norc"], cygpath
+        pytest.skip(
+            "Git Bash and cygpath are required to exercise the entrypoint; "
+            "set MANILLEN_GIT_BASH_ROOT to the Git for Windows folder."
+        )
     shell = shutil.which("sh")
     if not shell:
         pytest.skip("A POSIX shell is required to exercise docker-entrypoint.sh.")

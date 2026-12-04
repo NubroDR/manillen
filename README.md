@@ -64,8 +64,9 @@ Kortom: als een wijziging "groot" is, dan is een README-update verplicht. Als ee
 ├── reserve_assignments.py    # Datumgebonden CRUD voor ingevulde reservenamen.
 ├── github_publish.py         # Uploadt alleen afgeleide JSON en dispatcht de Pages-workflow.
 ├── profile_data.py           # Read-only nulmeting voor datamigratie.
-├── requirements.txt          # Dependencies voor de volledige app.
-├── requirements-dev.txt      # pytest en de runtime-dependencies voor tests.
+├── diagnose_data.py          # Read-only diagnose van de datastore op sporen van bekende fouten.
+├── requirements.txt          # Vastgepinde dependencies voor de volledige app.
+├── requirements-dev.txt      # Vastgepinde pytest en de runtime-dependencies voor tests.
 ├── Dockerfile                # Image voor de volledige NAS-app.
 ├── docker-compose.yml        # Portainer Stack-configuratie.
 ├── docker-entrypoint.sh      # Seedt ontbrekende bestanden; naast een ID-versie alleen rootbestanden.
@@ -123,6 +124,10 @@ pytest
 ```
 
 De tests zetten `MANILLEN_DATA_DIR` naar een tijdelijke map. `tests/`, `requirements-dev.txt` en `data/hall_of_fame_check.csv` worden niet in het Docker-image opgenomen.
+
+`.github/workflows/tests.yml` draait dezelfde suite bij elke push en pull request op Ubuntu met Python 3.12, zonder secrets. Op Windows hebben de entrypoint-tests (`tests/test_deployment_startup.py`) Git Bash nodig. Ze zoeken die via `git` en op de standaardlocaties van Git for Windows; staat Git Bash elders, zet dan `MANILLEN_GIT_BASH_ROOT` op die map (de map met `bin/bash.exe`).
+
+`requirements.txt` en `requirements-dev.txt` pinnen de geteste versies, en de Dockerfile gebruikt een vaste Python-patchversie. Een herbouw op de NAS haalt zo geen onverwachte versie binnen. Upgrade bewust: pas de pin aan en laat CI groen draaien.
 
 ## Datamigratie nulmeting
 
@@ -265,6 +270,17 @@ De lokale `docker run`-voorbeeldopdracht gebruikt een Docker-volume met de naam 
 Maak in Portainer een Stack from Git repository met deze repository. De stack gebruikt `docker-compose.yml`, bouwt vanuit de repository-root, gebruikt containernaam `manillen`, restartbeleid `unless-stopped` en mount `/volume1/manillen_data:/app/data`. Er wordt geen volledige repository in de container gemount. De NAS-deployment wordt handmatig beheerd in Portainer: haal de gewenste GitHub-code op en voer **Pull and redeploy** (of de equivalente Stack-update/redeploy) uit. Portainer bouwt daarmee de image op de NAS opnieuw (`pull_policy: build` in `docker-compose.yml` dwingt die herbouw af, ook als er al een image bestaat; in het stackscherm: **Redeploy** aanvinken en **Save settings**); een lokale Docker-installatie of lokale imagebuild is voor deze deploymentprocedure niet nodig.
 
 Beperk de toegang tot het lokale netwerk of gebruik Tailscale om de NAS-app privé te bereiken. De app gebruikt absolute paden vanuit de projectcode en blijft daardoor onafhankelijk van de working directory. Na een nieuwe GitHub-versie haal je die in Portainer op en kies je **Pull and redeploy** of voer je de stack-update/redeploy uit, zodat de image opnieuw wordt gebouwd; `/app/data` blijft behouden. Deze handmatige NAS-redeploy is de deploymentacceptatie. Een Docker-build op de ontwikkelmachine is geen vereiste; de NAS-redeploy zelf is in deze ontwikkelomgeving niet uitgevoerd.
+
+### Gegevens controleren
+
+`diagnose_data.py` leest de datastore en meldt sporen van de fouten uit de review (`plans/REVIEW_BEVINDINGEN.md`): de geldigheid van de actieve versie, dubbele tafels op een datum, scores of reservenamen zonder speeldag, opvallende reservenamen op de laatste tien speeldagen, namen die alleen in accenten verschillen, onveilige namen, legacyprijsnamen zonder speler of alias, afgesloten seizoenen uit de tool en spellen zonder 101 punten. Het script wijzigt niets en werkt ook als de actieve versie ongeldig is. In de container op de NAS:
+
+```sh
+docker exec manillen python diagnose_data.py
+docker exec manillen python diagnose_data.py --alleen-aantallen
+```
+
+Het volledige rapport bevat namen: bekijk het alleen lokaal en zet het nooit in de repository. De variant met `--alleen-aantallen` bevat geen namen en kan gedeeld worden. De exitcode is 0 zonder opvallende punten en anders 1.
 
 De beheer-app en de publieke site zijn aparte deployments. De Docker-container voert alleen `app.py` uit; de publieke site is statisch en draait op GitHub Pages.
 
