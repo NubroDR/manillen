@@ -198,7 +198,9 @@ def _run_entrypoint_as_root(tmp_path, chown_works):
         "setpriv": '#!/bin/sh\necho "setpriv $1 $2 $3"\nshift 3\nexec "$@"\n',
     }
     for name, body in stubs.items():
-        (bin_dir / name).write_text(body, encoding="utf-8", newline="\n")
+        stub = bin_dir / name
+        stub.write_text(body, encoding="utf-8", newline="\n")
+        stub.chmod(0o755)
     data_dir = tmp_path / "data"
     data_dir.mkdir()
     (data_dir / "active-version.json").write_text("{}", encoding="utf-8")
@@ -208,9 +210,10 @@ def _run_entrypoint_as_root(tmp_path, chown_works):
     environment = os.environ.copy()
     environment["MANILLEN_DATA_DIR"] = _shell_path(data_dir, converter)
     environment.pop("MANILLEN_RUN_AS_ROOT", None)
+    # `set --` gives the sourced script its arguments; dash's `.` takes none.
     command = (
-        f'PATH="{_shell_path(bin_dir, converter)}:$PATH"; '
-        f'. "{_shell_path(test_entrypoint, converter)}" printf app-started'
+        f'PATH="{_shell_path(bin_dir, converter)}:$PATH"; export PATH; '
+        f'set -- printf app-started; . "{_shell_path(test_entrypoint, converter)}"'
     )
     return subprocess.run(
         shell + ["-c", command, "entrypoint"],
