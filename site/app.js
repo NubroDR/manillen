@@ -502,7 +502,7 @@ function standingsView(data, route, params) {
   root.append(table(
     ["#", "Speler", "Gewonnen", "Gespeeld", "Voor", "Tegen", "Saldo"],
     bodyRows,
-    "data-table",
+    "data-table standings-table",
     rowClasses,
     ["numeric", "", "numeric", "numeric", "numeric", "numeric", "numeric"],
   ));
@@ -1134,7 +1134,10 @@ async function renderRoute() {
 
 async function start() {
   try {
-    const response = await fetch("./data/manifest.json");
+    // Always ask GitHub Pages whether the manifest changed, so a new
+    // publication shows up at once instead of after its 10-minute cache
+    // (review R-28). The other data files carry the buildId in their URL.
+    const response = await fetch("./data/manifest.json", { cache: "no-cache" });
     if (!response.ok) throw new Error("Het snapshotmanifest is niet beschikbaar.");
     manifest = await response.json();
     if (!manifest.buildId || !manifest.activeSeason || !Array.isArray(manifest.seasons)) {

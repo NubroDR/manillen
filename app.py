@@ -93,8 +93,9 @@ except (RuntimeError, OSError, ValueError) as error:
 APP_CSS = (BASE_DIR / "www" / "manillen.css").read_text(encoding="utf-8")
 SCORE_ENTRY_JS = (BASE_DIR / "www" / "score_entry.js").read_text(encoding="utf-8")
 ADMIN_SHELL_JS = (BASE_DIR / "www" / "admin_shell.js").read_text(encoding="utf-8")
-# Runs in <head> before the first paint, like the public site, so a stored dark
-# theme does not flash light first. Bootstrap follows via data-bs-theme.
+# Runs in <head> before the first paint (the public site has the same script in
+# site/index.html), so a stored dark theme does not flash light first.
+# Bootstrap follows via data-bs-theme.
 THEME_BOOT_JS = (
     "try{if(localStorage.getItem('manillen-theme')==='dark'){"
     "document.documentElement.dataset.theme='dark';"

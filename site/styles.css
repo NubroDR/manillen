@@ -890,6 +890,44 @@ select:focus-visible {
     background: var(--rank-lantern);
   }
 
+  /* Standings: place and player stay in view while the numbers scroll
+     (review R-26). */
+  .standings-table th:first-child,
+  .standings-table td:first-child {
+    width: 2.75rem;
+    min-width: 2.75rem;
+    max-width: 2.75rem;
+  }
+
+  .standings-table thead th:nth-child(2),
+  .standings-table tbody td:nth-child(2) {
+    position: sticky;
+    left: 2.75rem;
+    z-index: 1;
+    background: var(--surface);
+    box-shadow: inset -1px 0 0 var(--line);
+  }
+
+  .standings-table thead th:nth-child(2) {
+    background: var(--surface-muted);
+  }
+
+  .standings-table tbody tr.rank-gold td:nth-child(2) {
+    background: var(--rank-gold);
+  }
+
+  .standings-table tbody tr.rank-silver td:nth-child(2) {
+    background: var(--rank-silver);
+  }
+
+  .standings-table tbody tr.rank-bronze td:nth-child(2) {
+    background: var(--rank-bronze);
+  }
+
+  .standings-table tbody tr.rank-lantern td:nth-child(2) {
+    background: var(--rank-lantern);
+  }
+
   .season-day-row td:first-child,
   .season-day-row td:nth-child(2) {
     color: var(--muted);
@@ -897,6 +935,22 @@ select:focus-visible {
 
   .data-table .numeric {
     text-align: right;
+  }
+}
+
+/* Phones: a compact page heading, so the table starts higher (review R-26). */
+@media (max-width: 600px) {
+  .intro {
+    padding: 18px 0 14px;
+  }
+
+  .intro .eyebrow {
+    margin-bottom: 6px;
+  }
+
+  .intro h1 {
+    font-size: 1.55rem;
+    letter-spacing: -0.03em;
   }
 }
 
