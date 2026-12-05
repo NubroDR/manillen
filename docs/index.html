@@ -8,9 +8,22 @@
     <meta name="description" content="Manillen: speeldagen, tussenstand, scores en parenhistoriek.">
     <title>Manillen | Speeldagen</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="./styles.css?v=6db034482cf587d0-22f361e1bcb0">
-    <script type="module" src="./service-worker-cleanup.js?v=6db034482cf587d0-22f361e1bcb0"></script>
-    <script type="module" src="./app.js?v=6db034482cf587d0-22f361e1bcb0"></script>
+    <script>
+      // Before the first paint, also when app.js is slow or blocked: a stored
+      // dark theme must not flash light first (review R-28). app.js keeps the
+      // toggle in step with this.
+      try {
+        if (window.localStorage.getItem("manillen-theme") === "dark") {
+          document.documentElement.dataset.theme = "dark";
+          document.querySelector('meta[name="theme-color"]').content = "#171c19";
+        }
+      } catch (error) {
+        // No storage (private mode): the light theme stays.
+      }
+    </script>
+    <link rel="stylesheet" href="./styles.css?v=6db034482cf587d0-6c52523efd23">
+    <script type="module" src="./service-worker-cleanup.js?v=6db034482cf587d0-6c52523efd23"></script>
+    <script type="module" src="./app.js?v=6db034482cf587d0-6c52523efd23"></script>
   </head>
   <body>
     <div class="app-shell">
