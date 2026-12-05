@@ -167,7 +167,7 @@ def test_ensure_season_data_creates_register_and_migration_backup(tmp_path):
     assert (data_dir / "pairings_history.csv.bak-pre-seasons").exists()
 
 
-def test_season_lifecycle_preview_values_close_and_reopen_guard(tmp_path):
+def test_season_lifecycle_preview_values_close_and_reopen(tmp_path):
     register = tmp_path / "seasons.csv"
     ensure_season_data(tmp_path)
     assert next_season_values(register) == {
@@ -181,8 +181,12 @@ def test_season_lifecycle_preview_values_close_and_reopen_guard(tmp_path):
         ("2026-2027", "afgesloten"),
         ("label-editable", "actief"),
     ]
-    with pytest.raises(ValueError, match="opvolgend seizoen"):
-        reopen_season(register, "2026-2027")
+    # The new season has no playdays yet, so the closed one can be reopened
+    # and the empty new season disappears (review R-13, decision B7).
+    assert reopen_season(register, "2026-2027") == "label-editable"
+    assert [(row["Season"], row["Status"]) for row in load_seasons(register)] == [
+        ("2026-2027", "actief"),
+    ]
 
 
 def test_season_rows_are_sorted_newest_first():
@@ -463,3 +467,35 @@ def test_hall_of_fame_totals_match_fixture(tmp_path):
     hall_by_name = {row["Player"]: row for row in hall}
     for name, row in expected.items():
         assert hall_by_name.get(name, {}).get("InPool", False) == (row["InPool"] == "yes")
+
+
+def test_reopen_is_refused_once_the_new_season_has_playdays(tmp_path):
+    ensure_season_data(tmp_path)
+    register = tmp_path / "seasons.csv"
+    append_season_and_close_current(register, "2027-2028")
+    save_pairings_history(
+        [["An", "Bruno", "Etienne", "Fred"]],
+        "2027-10-02",
+        str(tmp_path / "pairings_history.csv"),
+        season="2027-2028",
+    )
+    before = register.read_bytes()
+
+    with pytest.raises(ValueError, match="heeft al 1 speeldag"):
+        reopen_season(register, "2026-2027")
+
+    assert register.read_bytes() == before
+
+
+def test_only_the_most_recently_closed_season_can_be_reopened(tmp_path):
+    register = tmp_path / "seasons.csv"
+    write_csv(register, ["Season", "SeasonNumber", "SeasonStartYear", "Status"], [
+        {"Season": "2024-2025", "SeasonNumber": 9, "SeasonStartYear": 2024, "Status": "afgesloten"},
+        {"Season": "2025-2026", "SeasonNumber": 10, "SeasonStartYear": 2025, "Status": "afgesloten"},
+        {"Season": "2026-2027", "SeasonNumber": 11, "SeasonStartYear": 2026, "Status": "actief"},
+    ])
+
+    with pytest.raises(ValueError, match="laatst afgesloten seizoen"):
+        reopen_season(register, "2024-2025")
+    assert reopen_season(register, "2025-2026") == "2026-2027"
+    assert get_active_season(register)["Season"] == "2025-2026"

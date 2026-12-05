@@ -6,7 +6,12 @@ import pytest
 from data_paths import validate_active_data
 from generate_static_snapshot import build_snapshot
 from manillen_core import registry_admin
-from manillen_core.season_helpers import append_season_and_close_current, is_award_eligible
+from manillen_core.season_helpers import (
+    append_season_and_close_current,
+    is_award_eligible,
+    load_seasons,
+    reopen_season,
+)
 from score_functions import save_game_scores
 from tests.test_reference_adapter import _activate_version
 from versioned_data import validate_version_directory
@@ -122,3 +127,19 @@ def test_a_version_without_the_awards_file_stays_valid(tmp_path):
     version = _activate_version(root)
     assert not (version / "season_awards.csv").exists()
     validate_version_directory(version)
+
+
+def test_reopening_removes_the_empty_season_and_the_fixed_awards(closed_store):
+    """R-13 (B7): the season is open again, so its awards are no longer fixed."""
+    root, version = closed_store
+
+    removed = reopen_season(version / "seasons.csv", "2026-2027")
+
+    assert removed == "2027-2028"
+    assert [(row["Season"], row["Status"]) for row in load_seasons(version / "seasons.csv")] == [
+        ("2026-2027", "actief"),
+    ]
+    assert _award_rows(version) == []
+    # An open season shows no awards yet.
+    assert not any(_season_awards(root).values())
+    validate_active_data(root)

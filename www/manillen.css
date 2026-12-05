@@ -63,10 +63,10 @@ body {
   font-family: inherit;
   line-height: 1.5;
 }
-h1, h2, h3, p { margin-top: 0; }
-h2, h3, .modal-title, .modal-body h4 { color: var(--ink); font-family: Georgia, "Times New Roman", serif; font-weight: 500; letter-spacing: -0.02em; }
-h2 { margin-bottom: var(--space-3); font-size: 1.85rem; letter-spacing: -0.035em; }
-h3 { margin-bottom: var(--space-2); font-size: 1.25rem; }
+h1, h2, p { margin-top: 0; }
+h1, h2, .modal-title, .modal-body h4 { color: var(--ink); font-family: Georgia, "Times New Roman", serif; font-weight: 500; letter-spacing: -0.02em; }
+h1 { margin-bottom: var(--space-3); font-size: 1.85rem; letter-spacing: -0.035em; }
+h2 { margin-bottom: var(--space-2); font-size: 1.25rem; }
 button, input, select { font: inherit; }
 a { color: inherit; }
 a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, .nav-link:focus-visible {
@@ -128,11 +128,11 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .primary-navigation .nav-external:hover { background: var(--accent-soft); color: var(--accent); }
 .primary-navigation .nav-external { margin-left: 6px; border: 1px solid var(--line); }
 /* Before the script moves the tabs into the header (or without JS). */
-.app-shell > .nav-tabs { margin-bottom: var(--space-3); border-color: var(--line); }
+.app-shell > .nav-tabs, #main-content > .nav-tabs { margin-bottom: var(--space-3); border-color: var(--line); }
 
 /* Panels and text */
 .panel { min-width: 0; margin-bottom: var(--space-3); padding: 26px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: var(--shadow); }
-.panel > h2 { padding-bottom: 19px; border-bottom: 1px solid var(--line); }
+.panel > h1 { padding-bottom: 19px; border-bottom: 1px solid var(--line); }
 .panel > p { color: var(--muted); }
 .empty-state { padding: var(--space-2) 0; color: var(--muted); }
 
@@ -154,6 +154,11 @@ label, .control-label, .form-label { margin-bottom: 6px; color: var(--muted); fo
 .selectize-input > input { color: var(--ink); font-size: 1rem; }
 .selectize-dropdown { border-color: var(--line); border-radius: 0 0 var(--radius) var(--radius); background: var(--surface); color: var(--ink); }
 .selectize-dropdown .active { background: var(--accent-soft); color: var(--accent); }
+/* Review R-11: a 44 px clear button for the location fields. */
+.selectize-control.plugin-clear_button .clear { width: 44px; opacity: .6; }
+.selectize-control.plugin-clear_button.single .clear { right: calc(.75rem - 5px + 1.5rem - 10px); }
+.selectize-control.plugin-clear_button.single .selectize-input.has-items { padding-right: calc(.75rem + 1.5rem + 44px); }
+.plugin-clear_button .clear:focus-visible { opacity: 1; outline: 3px solid var(--accent-soft); outline-offset: -3px; border-radius: 8px; }
 .datepicker { color: var(--ink); }
 
 /* Buttons: primary = accent, secondary = outlined, success (Opslaan) = outlined accent. */
@@ -210,19 +215,19 @@ button, .btn { min-height: 44px; border-radius: var(--radius); font-weight: 700;
 /* Vandaag */
 .today-notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-3); padding: var(--space-2); border-left: 4px solid var(--gold); border-radius: 0 var(--radius) var(--radius) 0; background: var(--gold-soft); }
 .today-notice p { margin: 0; color: var(--gold); font-weight: 700; }
-.today-heading h2 { margin-bottom: var(--space-3); font-size: clamp(1.6rem, 1.2rem + 1.6vw, 2.3rem); }
+.today-heading h1 { margin-bottom: var(--space-3); font-size: clamp(1.6rem, 1.2rem + 1.6vw, 2.3rem); }
 .today-heading .eyebrow { margin-bottom: 4px; }
 .today-steps { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .today-step { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: var(--space-2); padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-muted); }
 .today-step-marker { display: grid; place-items: center; width: 40px; height: 40px; border: 2px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--muted); font-weight: 700; }
 .today-step.is-done .today-step-marker { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
-.today-step h3 { margin: 6px 0 2px; font-size: 1.15rem; }
+.today-step h2 { margin: 6px 0 2px; font-size: 1.15rem; }
 .today-step-detail { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
 .today-step .action-row { margin-top: var(--space-2); }
 
 /* Beheer */
 .admin-section { padding: var(--space-3) 0; border-top: 1px solid var(--line); }
-.panel > h2 + .admin-section { padding-top: 0; border-top: 0; }
+.panel > h1 + .admin-section { padding-top: 0; border-top: 0; }
 .publication-text { margin: 0; color: var(--ink); }
 .publication-text.is-live { color: var(--accent); font-weight: 700; }
 .admin-list { display: grid; gap: var(--space-1); margin: var(--space-2) 0; padding: 0; list-style: none; }
@@ -247,7 +252,7 @@ button, .btn { min-height: 44px; border-radius: var(--radius); font-weight: 700;
 .score-table-card { scroll-margin-top: 24px; padding: var(--space-3); border: 1px solid var(--line); border-radius: 12px; background: var(--surface-muted); }
 .score-table-card.is-dirty { border-color: var(--gold); box-shadow: inset 4px 0 0 var(--gold); }
 .score-table-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px var(--space-2); margin-bottom: var(--space-2); }
-.score-table-header h3 { margin: 0; }
+.score-table-header h2 { margin: 0; }
 .score-table-status, .score-table-dirty { color: var(--muted); font-size: .9rem; font-weight: 700; }
 .score-table-status.is-complete { color: var(--accent); }
 .score-table-dirty { color: var(--danger); }
@@ -270,6 +275,14 @@ button, .btn { min-height: 44px; border-radius: var(--radius); font-weight: 700;
 .score-action-buttons { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--space-1); }
 .score-save-button { min-height: 48px; margin: 0; padding: 8px 10px; line-height: 1.2; }
 
+/* Speeldag: form and layout side by side on wide screens (review R-25). */
+.playday-layout { display: grid; gap: var(--space-3); }
+.playday-layout > div { min-width: 0; }
+@media (min-width: 992px) {
+  .playday-layout { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); column-gap: var(--space-5, 40px); align-items: start; }
+  .playday-result { position: sticky; top: var(--space-3); }
+}
+
 @media (min-width: 900px) {
   .score-tables { grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); }
   .score-action-buttons { display: flex; justify-content: flex-end; }
@@ -289,7 +302,7 @@ button, .btn { min-height: 44px; border-radius: var(--radius); font-weight: 700;
   .primary-navigation .nav-link, .primary-navigation .nav-external { width: 100%; justify-content: flex-start; padding-inline: 12px; }
   .primary-navigation .nav-external { margin: 4px 0 0; }
   .panel { padding: 19px 15px; }
-  .panel > h2 { font-size: 1.55rem; }
+  .panel > h1 { font-size: 1.55rem; }
   .score-actions { margin: var(--space-3) -15px -19px; padding-inline: 15px; }
 }
 
@@ -324,7 +337,7 @@ button, .btn { min-height: 44px; border-radius: var(--radius); font-weight: 700;
 
 /* Safe mode: maintenance page when the data on the NAS is invalid (review R-08). */
 .maintenance-panel { max-width: 760px; margin-inline: auto; }
-.maintenance-panel h3 { margin-top: var(--space-3); font-size: 1.1rem; }
+.maintenance-panel h2 { margin-top: var(--space-3); font-size: 1.1rem; }
 .maintenance-steps { padding-left: 1.4rem; }
 .maintenance-steps li { margin-bottom: var(--space-2); }
 .maintenance-steps code, .maintenance-technical { overflow-wrap: anywhere; word-break: break-word; }

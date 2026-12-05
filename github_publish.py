@@ -29,18 +29,24 @@ def _github_config():
 
     if not token:
         raise GitHubPublishError(
-            "GitHub-publicatie is niet geconfigureerd: GITHUB_TOKEN ontbreekt."
+            "Publiceren is niet ingesteld op de NAS: de GitHub-sleutel (GITHUB_TOKEN) "
+            "ontbreekt in de stack in Portainer."
         )
     if not repository:
         raise GitHubPublishError(
-            "GitHub-publicatie is niet geconfigureerd: GITHUB_REPOSITORY ontbreekt."
+            "Publiceren is niet ingesteld op de NAS: GITHUB_REPOSITORY ontbreekt "
+            "in de stack in Portainer."
         )
     if not workflow:
         raise GitHubPublishError(
-            "GitHub-publicatie is niet geconfigureerd: GITHUB_WORKFLOW ontbreekt."
+            "Publiceren is niet ingesteld op de NAS: GITHUB_WORKFLOW ontbreekt "
+            "in de stack in Portainer."
         )
     if repository.count("/") != 1 or any(not part.strip() for part in repository.split("/")):
-        raise GitHubPublishError("GITHUB_REPOSITORY moet het formaat owner/repository hebben.")
+        raise GitHubPublishError(
+            "Publiceren is verkeerd ingesteld op de NAS: GITHUB_REPOSITORY moet "
+            "de vorm eigenaar/repository hebben."
+        )
 
     return token, repository, workflow, reference
 
@@ -63,9 +69,14 @@ def _request_json(request, allow_not_found=False):
         ) from None
     except URLError as error:
         reason = str(error.reason).splitlines()[0]
-        raise GitHubPublishError(f"GitHub is niet bereikbaar: {reason}") from None
+        raise GitHubPublishError(
+            f"GitHub is niet bereikbaar ({reason}). "
+            "Controleer de internetverbinding van de NAS."
+        ) from None
     except TimeoutError:
-        raise GitHubPublishError("GitHub-publicatie time-out na 15 seconden.") from None
+        raise GitHubPublishError(
+            "GitHub antwoordde niet binnen 15 seconden. Probeer het later opnieuw."
+        ) from None
 
 
 def _snapshot_archive_bytes(data_dir):
@@ -156,6 +167,11 @@ def trigger_mirror_workflow(data_dir=None):
         ) from None
     except URLError as error:
         reason = str(error.reason).splitlines()[0]
-        raise GitHubPublishError(f"GitHub is niet bereikbaar: {reason}") from None
+        raise GitHubPublishError(
+            f"GitHub is niet bereikbaar ({reason}). "
+            "Controleer de internetverbinding van de NAS."
+        ) from None
     except TimeoutError:
-        raise GitHubPublishError("GitHub-publicatie time-out na 15 seconden.") from None
+        raise GitHubPublishError(
+            "GitHub antwoordde niet binnen 15 seconden. Probeer het later opnieuw."
+        ) from None

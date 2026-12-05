@@ -29,6 +29,10 @@ LEGACY_PLAYDAYS_FILE = "seasons_playdays_legacy.csv"
 HALL_OF_FAME_CHECK_FILE = "hall_of_fame_check.csv"
 
 
+class SeasonError(ValueError):
+    """A season change that is refused; the message is Dutch and meant for people."""
+
+
 def _atomic_write_csv(path, fieldnames, rows):
     """Replace one CSV file; in an ID version only when the result is valid."""
     replace_csv_files({Path(path): (list(fieldnames), rows)})
@@ -168,10 +172,10 @@ def append_season_and_close_current(seasons_path, new_label):
     seasons = load_seasons(seasons_path)
     active = [row for row in seasons if row["Status"] == "actief"]
     if len(active) != 1:
-        raise ValueError("Er moet precies één actief seizoen zijn.")
+        raise SeasonError("Er moet precies één actief seizoen zijn.")
     label = str(new_label).strip()
     if not label or any(row["Season"] == label for row in seasons):
-        raise ValueError("Seizoensnaam is leeg of bestaat al.")
+        raise SeasonError("Seizoensnaam is leeg of bestaat al.")
     next_values = next_season_values(seasons_path)
     for row in active:
         row["Status"] = "afgesloten"
@@ -222,21 +226,73 @@ def load_fixed_season_awards(seasons_path, adapter):
     return result
 
 
+def season_playday_count(seasons_path, season_label):
+    """The number of playdays saved for a season (dates in the history)."""
+    history = Path(seasons_path).with_name("pairings_history.csv")
+    return len({
+        row["Date"] for row in load_pairing_records(history)
+        if row["Season"] == season_label
+    })
+
+
 def reopen_season(seasons_path, season_label):
+    """Reopen a closed season and return the label of a removed empty season.
+
+    Review R-13, decision B7: a closed season always has an active successor,
+    so reopening is allowed while that successor has no playdays; the empty
+    successor is then removed. Only the most recently closed season can be
+    reopened this way. In an ID version the fixed awards of the reopened
+    season are removed in the same validated write: it is open again.
+    """
     seasons = load_seasons(seasons_path)
     selected = next((row for row in seasons if row["Season"] == season_label), None)
     if selected is None or selected["Status"] != "afgesloten":
-        raise ValueError("Alleen een bestaand afgesloten seizoen kan worden heropend.")
-    if any(
-        row["Status"] == "actief" and row["SeasonNumber"] > selected["SeasonNumber"]
-        for row in seasons
-    ):
-        raise ValueError("Heropenen kan niet zolang een opvolgend seizoen actief is.")
+        raise SeasonError("Alleen een bestaand afgesloten seizoen kan worden heropend.")
+    successors = [
+        row for row in seasons
+        if row["Status"] == "actief" and row["SeasonNumber"] > selected["SeasonNumber"]
+    ]
+    removed = None
+    if successors:
+        successor = successors[0]
+        between = [
+            row for row in seasons
+            if selected["SeasonNumber"] < row["SeasonNumber"] < successor["SeasonNumber"]
+            or row["SeasonNumber"] > successor["SeasonNumber"]
+        ]
+        if len(successors) > 1 or between:
+            raise SeasonError(
+                "Alleen het laatst afgesloten seizoen kan heropend worden, "
+                f"en alleen zolang seizoen {successor['Season']} nog leeg is."
+            )
+        playdays = season_playday_count(seasons_path, successor["Season"])
+        if playdays:
+            raise SeasonError(
+                f"Seizoen {successor['Season']} heeft al {playdays} "
+                f"{'speeldag' if playdays == 1 else 'speeldagen'}. Heropenen kan alleen "
+                "zolang het nieuwe seizoen nog geen speeldagen heeft. Verwijder eerst "
+                "die speeldagen als het nieuwe seizoen een vergissing was."
+            )
+        removed = successor["Season"]
+        seasons = [row for row in seasons if row is not successor]
     for row in seasons:
         if row["Status"] == "actief":
             row["Status"] = "afgesloten"
     selected["Status"] = "actief"
-    save_seasons(seasons_path, seasons)
+    version = version_directory(seasons_path)
+    if version is None:
+        save_seasons(seasons_path, seasons)
+        return removed
+    awards_path = version / SEASON_AWARDS_FILE
+    changes = {Path(seasons_path): (list(SEASONS_HEADER), _season_rows(seasons))}
+    if awards_path.exists():
+        _, existing = read_csv_rows(awards_path)
+        changes[awards_path] = (
+            list(SEASON_AWARDS_HEADER),
+            [row for row in existing if row.get("Season") != season_label],
+        )
+    replace_csv_files(changes)
+    return removed
 
 
 def season_for_date(history_path):

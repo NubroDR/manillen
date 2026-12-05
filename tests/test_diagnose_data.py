@@ -147,7 +147,7 @@ def test_damaged_id_store_shows_every_trace_even_when_validation_fails(tmp_path)
     result = diagnose(root)
 
     assert result["version"]["valid"] is False
-    assert "failed validation" in result["version"]["error"]
+    assert "gegevensversie is ongeldig" in result["version"]["error"]
     assert result["duplicate_tables"] == [("2026-10-10", "1")]
     assert result["scores_without_playday"] == ["2026-09-01"]
     reserves = {day["date"]: day for day in result["reserves"]}
