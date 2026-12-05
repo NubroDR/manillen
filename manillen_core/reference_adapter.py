@@ -4,7 +4,7 @@ import csv
 import re
 from pathlib import Path
 
-from data_paths import DATA_DIR, active_data_dir, validate_active_data
+from data_paths import ACTIVE_VERSION_MANIFEST, DATA_DIR, active_data_dir, validate_active_data
 from manillen_core.reference_helpers import (
     normalize_reference_name,
     reserve_reference_token,
@@ -16,8 +16,39 @@ def _read_rows(path):
         return list(csv.DictReader(file))
 
 
+# Review R-29: one snapshot or UI action creates many adapters. A version is
+# validated again only when one of its files (or the manifest) changed: the
+# key holds path, modification time and size of each file.
+_VALIDATED = set()
+
+
+def _version_fingerprint(data_root, data_dir):
+    files = [Path(data_root) / ACTIVE_VERSION_MANIFEST]
+    files += sorted(path for path in Path(data_dir).iterdir() if path.is_file())
+    fingerprint = []
+    for path in files:
+        status = path.stat()
+        fingerprint.append((str(path), status.st_mtime_ns, status.st_size))
+    return tuple(fingerprint)
+
+
+def _validate_once(data_root, data_dir):
+    try:
+        fingerprint = _version_fingerprint(data_root, data_dir)
+    except OSError:
+        fingerprint = None
+    if fingerprint is not None and fingerprint in _VALIDATED:
+        return
+    validate_active_data(data_root)
+    if fingerprint is not None:
+        if len(_VALIDATED) > 64:
+            _VALIDATED.clear()
+        _VALIDATED.add(fingerprint)
+
+
 def _read_legacy_players(path):
-    with Path(path).open("r", encoding="utf-8", newline="") as file:
+    # utf-8-sig: a list saved by Excel starts with a BOM (review R-30).
+    with Path(path).open("r", encoding="utf-8-sig", newline="") as file:
         return [
             row[0].strip()
             for row in csv.reader(file)
@@ -52,7 +83,7 @@ class ReferenceAdapter:
             self._active_players = list(self._pool)
             return
 
-        validate_active_data(self.data_root)
+        _validate_once(self.data_root, self.data_dir)
         players = _read_rows(self.data_dir / "players.csv")
         for row in players:
             player_id = row["PlayerID"]

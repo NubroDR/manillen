@@ -1,11 +1,11 @@
 import csv
-from datetime import date
 from pathlib import Path
 
 from data_paths import DATA_DIR
 from manillen_core.reference_adapter import ReferenceAdapter
 from manillen_core.safe_write import replace_csv_files
 from manillen_core.score_helpers import (
+    _score_date,
     compute_standings as _compute_standings,
     is_valid_game_score,
     load_scores as _load_scores,
@@ -41,21 +41,6 @@ SCORES_HEADER = [
     "Team1Score",
     "Team2Score",
 ]
-
-
-def _score_date(play_date):
-    if play_date is None:
-        return date.today().isoformat()
-    if isinstance(play_date, date):
-        return play_date.isoformat()
-    if isinstance(play_date, str):
-        try:
-            return date.fromisoformat(play_date).isoformat()
-        except ValueError:
-            pass
-        if len(play_date) == 8 and play_date.isdigit():
-            return f"{play_date[:4]}-{play_date[4:6]}-{play_date[6:]}"
-    raise ValueError("play_date must be a date or string in YYYY-MM-DD / YYYYMMDD format")
 
 
 def get_matchups_for_table(players):

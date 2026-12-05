@@ -6,6 +6,13 @@ on:
 permissions:
   contents: write
 
+# Review R-21: two publications shortly after each other run one by one. A
+# waiting run checks out the branch when it starts, so it builds the newest
+# uploaded snapshot; an older one can never be pushed last.
+concurrency:
+  group: publish-mirror
+  cancel-in-progress: false
+
 jobs:
   publish-mirror:
     runs-on: ubuntu-latest

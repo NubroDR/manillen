@@ -40,7 +40,6 @@ from manillen_core.season_helpers import (
     compute_hall_of_fame,
     load_legacy_seasons,
     load_seasons,
-    load_season_playdays,
 )
 
 
@@ -191,7 +190,7 @@ def _resolved_team_players(value, assignments):
     names = [name.strip() for name in value.split("|") if name.strip()]
     return " | ".join(
         f"{assignments.get(name, name)}*"
-        if name.casefold().startswith("reserve ")
+        if is_reserve_reference(name)
         else name
         for name in names
     )
@@ -227,7 +226,7 @@ def _season_snapshot(
         for record in table_records:
             players = [
                 f"{date_assignments.get(player, player)}*"
-                if player.casefold().startswith("reserve ")
+                if is_reserve_reference(player)
                 else player
                 for player in record["Players"]
             ]

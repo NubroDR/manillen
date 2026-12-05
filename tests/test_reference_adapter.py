@@ -41,7 +41,6 @@ from manillen_core.data_helpers import (
 from reserve_assignments import get_reserve_assignments, save_reserve_assignments
 from score_functions import compute_standings, load_scores, save_game_score
 from manillen_core.season_helpers import load_season_playdays
-from rename_player import rename_player
 from versioned_data import VERSIONED_SCHEMAS
 
 
@@ -733,9 +732,12 @@ def test_active_id_app_tab_markup_displays_names_without_reference_ids(tmp_path)
     assert "shiny-input-container" not in score_entry
 
 
-def test_offline_player_rename_preserves_id_history_excel_and_old_profile_url(
+def test_player_rename_preserves_id_history_excel_and_old_profile_url(
     tmp_path,
 ):
+    """A rename in Beheer keeps the PlayerID, history and the old profile link."""
+    from manillen_core import registry_admin
+
     data_root = tmp_path / "store"
     data_root.mkdir()
     old_version = _activate_version(data_root)
@@ -743,17 +745,9 @@ def test_offline_player_rename_preserves_id_history_excel_and_old_profile_url(
     excel_dir.mkdir()
     old_excel = excel_dir / "2026-10-10.xlsx"
     old_excel.write_bytes(b"existing workbook")
-    backup_parent = tmp_path / "backups"
-    backup_parent.mkdir()
 
     before_snapshot = build_snapshot(data_root)[1]
-    old_player_bytes = (old_version / "players.csv").read_bytes()
-    result = rename_player(
-        data_root,
-        "plr_abcde",
-        "Anne",
-        backup_parent / "before-rename",
-    )
+    registry_admin.rename_player("plr_abcde", "Anne", data_root)
 
     adapter = ReferenceAdapter(data_root)
     active_version = active_data_dir(data_root)
@@ -788,13 +782,9 @@ def test_offline_player_rename_preserves_id_history_excel_and_old_profile_url(
         check=True,
     )
 
-    assert result["player_id"] == "plr_abcde"
-    assert result["old_name"] == "An"
-    assert result["new_name"] == "Anne"
-    assert result["manifest"]["previous_version"] == "v_test123"
+    assert active_version == old_version
     assert adapter.player_id("An") == adapter.player_id("Anne") == "plr_abcde"
     assert adapter.player_name("plr_abcde") == "Anne"
-    assert (old_version / "players.csv").read_bytes() == old_player_bytes
     assert old_excel.read_bytes() == b"existing workbook"
     assert exported["Tafel 1"]["B10"].value == "Anne"
     assert any(
@@ -812,30 +802,29 @@ def test_offline_player_rename_preserves_id_history_excel_and_old_profile_url(
     assert json.loads(subprocess_result.stdout.strip().splitlines()[-1])[0] == "Anne"
 
 
-def test_offline_player_rename_rejects_conflicting_name_without_changing_data(
-    tmp_path,
-):
+def test_an_unchanged_version_is_validated_once(tmp_path, monkeypatch):
+    """R-29: many adapters per action; only a changed file means a new check."""
+    from manillen_core import reference_adapter as module
+
     data_root = tmp_path / "store"
     data_root.mkdir()
     version_dir = _activate_version(data_root)
-    before = {
-        path.relative_to(data_root): path.read_bytes()
-        for path in data_root.rglob("*")
-        if path.is_file()
-    }
+    calls = []
+    real = module.validate_active_data
+    monkeypatch.setattr(module, "validate_active_data", lambda root: calls.append(root) or real(root))
 
-    with pytest.raises(ValueError, match="already assigned"):
-        rename_player(
-            data_root,
-            "plr_abcde",
-            "Bruno",
-            tmp_path / "backups" / "must-not-exist",
-        )
+    for _ in range(5):
+        ReferenceAdapter(data_root)
+    assert len(calls) == 1
 
-    after = {
-        path.relative_to(data_root): path.read_bytes()
-        for path in data_root.rglob("*")
-        if path.is_file()
-    }
-    assert after == before
-    assert not (tmp_path / "backups").exists()
+    players = version_dir / "players.csv"
+    players.write_text(players.read_text(encoding="utf-8") + "kapot\n", encoding="utf-8")
+    with pytest.raises(RuntimeError):
+        ReferenceAdapter(data_root)
+    assert len(calls) == 2
+
+
+def test_legacy_player_list_with_an_excel_bom_is_read(tmp_path):
+    """R-30: a list saved by Excel starts with a byte order mark."""
+    (tmp_path / "AllPlayers.csv").write_text("An\nBruno\n", encoding="utf-8-sig")
+    assert ReferenceAdapter(tmp_path).player_pool() == ["An", "Bruno"]

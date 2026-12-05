@@ -65,8 +65,6 @@ def validate_active_data(data_root=DATA_DIR):
     """Validate schemas and references in the active version, when one exists."""
     data_root = Path(data_root).resolve()
     directory = active_data_dir(data_root)
-    if directory == data_root and not (data_root / ACTIVE_VERSION_MANIFEST).is_file():
-        return None
     if directory == data_root:
         return None
     try:

@@ -46,6 +46,7 @@ from manillen_core.data_helpers import (
 )
 from manillen_core import registry_admin
 from manillen_core.reference_adapter import ReferenceAdapter
+from manillen_core.reference_helpers import is_reserve_reference
 from manillen_core.season_helpers import (
     append_season_and_close_current,
     compute_tool_awards,
@@ -610,7 +611,7 @@ def _score_input(input_id, names, value):
 
 def _player_name(name, reserve=False):
     safe_name = html.escape(str(name))
-    reserve_class = " reserve" if reserve or str(name).startswith("Reserve ") else ""
+    reserve_class = " reserve" if reserve or is_reserve_reference(name) else ""
     return ui.HTML(f'<div class="player-chip{reserve_class}">{safe_name}</div>')
 
 
