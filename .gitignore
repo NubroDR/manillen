@@ -17,3 +17,6 @@ Thumbs.db
 
 # Lokale previewbuilds (niet tracken)
 /temp_preview_site/
+
+# Backups made by the app next to a data file (local only).
+data/*.bak-*

@@ -174,3 +174,73 @@ def test_dockerfile_copies_every_local_module_the_app_imports():
                     if name not in copied_dirs:
                         missing.add(name)
     assert not missing, f"Dockerfile does not copy: {sorted(missing)}"
+
+
+def _run_entrypoint_as_root(tmp_path, chown_works):
+    """Run the entrypoint with stand-ins for id, find, chown and setpriv.
+
+    Windows has no root; the stand-ins show which branch the script takes:
+    ``find`` lists one root-owned file until ``chown`` has run.
+    """
+    shell, converter = _shell_paths()
+    repository = Path(__file__).resolve().parents[1]
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    state = _shell_path(tmp_path / "chowned", converter)
+    stubs = {
+        "id": "#!/bin/sh\necho 0\n",
+        # One root-owned file; with -exec the stand-in runs chown on it.
+        "find": (f'#!/bin/sh\n[ -e "{state}" ] && exit 0\n'
+                 'case " $* " in *" -exec "*) chown -h 999:999 /data/oud.csv ;;\n'
+                 '*) echo /data/oud.csv ;; esac\n'),
+        "chown": (f'#!/bin/sh\necho "chown $*" >&2\ntouch "{state}"\n' if chown_works
+                  else '#!/bin/sh\nexit 1\n'),
+        "setpriv": '#!/bin/sh\necho "setpriv $1 $2 $3"\nshift 3\nexec "$@"\n',
+    }
+    for name, body in stubs.items():
+        (bin_dir / name).write_text(body, encoding="utf-8", newline="\n")
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    (data_dir / "active-version.json").write_text("{}", encoding="utf-8")
+    script = (repository / "docker-entrypoint.sh").read_text(encoding="utf-8").replace("\r\n", "\n")
+    test_entrypoint = tmp_path / "docker-entrypoint.sh"
+    test_entrypoint.write_text(script, encoding="utf-8", newline="\n")
+    environment = os.environ.copy()
+    environment["MANILLEN_DATA_DIR"] = _shell_path(data_dir, converter)
+    environment.pop("MANILLEN_RUN_AS_ROOT", None)
+    command = (
+        f'PATH="{_shell_path(bin_dir, converter)}:$PATH"; '
+        f'. "{_shell_path(test_entrypoint, converter)}" printf app-started'
+    )
+    return subprocess.run(
+        shell + ["-c", command, "entrypoint"],
+        env=environment, check=False, capture_output=True, text=True,
+    )
+
+
+def test_entrypoint_gives_root_owned_files_to_the_app_user_and_drops_root(tmp_path):
+    """R-22 (B9): the app itself never runs as root."""
+    result = _run_entrypoint_as_root(tmp_path, chown_works=True)
+
+    assert result.returncode == 0, result.stderr
+    assert "eigenaar van 1 bestand(en)" in result.stdout
+    assert "chown -h 999:999 /data/oud.csv" in result.stderr
+    assert result.stdout.endswith("setpriv --reuid=999 --regid=999 --clear-groups\napp-started")
+
+
+def test_entrypoint_keeps_root_when_the_owner_cannot_be_changed(tmp_path):
+    """Saving must keep working: no switch to a user that cannot write."""
+    result = _run_entrypoint_as_root(tmp_path, chown_works=False)
+
+    assert result.returncode == 0, result.stderr
+    assert "setpriv" not in result.stdout
+    assert result.stdout.endswith("app-started")
+    assert "WAARSCHUWING" in result.stderr
+
+
+def test_dockerfile_has_an_unprivileged_user_and_a_healthcheck():
+    root = Path(__file__).resolve().parents[1]
+    dockerfile = (root / "Dockerfile").read_text(encoding="utf-8")
+    assert "APP_UID=999" in dockerfile and "APP_GID=999" in dockerfile
+    assert "HEALTHCHECK" in dockerfile and "127.0.0.1:8000" in dockerfile
+    assert "setpriv --version" in dockerfile

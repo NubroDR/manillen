@@ -80,7 +80,6 @@ Kortom: als een wijziging "groot" is, dan is een README-update verplicht. Als ee
 ├── stage_ids.py              # Bouwt een gevalideerde, inactieve ID-stagingversie.
 ├── versioned_data.py         # Schema- en referentievalidatie voor ID-datasets.
 ├── data_versions.py          # Full backup, atomische activering en rollback.
-├── rename_player.py          # Offline spelersnaam wijzigen met behoud van PlayerID.
 ├── sync_ai_instructions.py  # Houdt AI-instructies in .github (Copilot) en .claude (Claude Code) gelijk.
 ├── CLAUDE.md                 # Startpunt voor Claude Code; regels/skills in .claude/.
 ├── site/                     # Bronbestanden van de publieke site (vanilla JS).
@@ -174,7 +173,7 @@ python stage_ids.py --data-dir "<tijdelijke datastore>" `
   --staging-output "<private stagingmap>"
 ```
 
-`data_paths.py` ondersteunt `active-version.json`: zonder manifest blijft de huidige datastore-root actief; met manifest worden de negen ID-CSV's uit `versions/<active_version>/` gecontroleerd op schema's en verwijzingen. `ReferenceAdapter` is de enige laag die speler- en locatie-ID's naar namen vertaalt en omgekeerd; de domeinhelpers blijven eigenaar van hun eigen CSV-lees-/schrijfwerk. De schrijfbare Shiny-app leest en schrijft in die actieve versie en toont namen in de UI en Excel-uitvoer; legacyseizoensbronnen en scorebladbestanden blijven in de datastore-root. De snapshotgenerator en archiefopbouw lezen de actieve ID-versie en exporteren alleen namen en afgeleide JSON; deze ID-route is op tijdelijke fixtures getest. `data_versions.py` biedt full-backup en manifest-activering/rollback:
+`data_paths.py` ondersteunt `active-version.json`: zonder manifest blijft de huidige datastore-root actief; met manifest worden de negen ID-CSV's uit `versions/<active_version>/` gecontroleerd op schema's en verwijzingen. `ReferenceAdapter` is de enige laag die speler- en locatie-ID's naar namen vertaalt en omgekeerd; hij valideert een versie alleen opnieuw als een bestand ervan (of het manifest) veranderd is, op pad, wijzigingstijd en grootte (review R-29); de domeinhelpers blijven eigenaar van hun eigen CSV-lees-/schrijfwerk. De schrijfbare Shiny-app leest en schrijft in die actieve versie en toont namen in de UI en Excel-uitvoer; legacyseizoensbronnen en scorebladbestanden blijven in de datastore-root. De snapshotgenerator en archiefopbouw lezen de actieve ID-versie en exporteren alleen namen en afgeleide JSON; deze route draait sinds 2026-12-02 op de NAS. `data_versions.py` biedt full-backup en manifest-activering/rollback:
 
 ```powershell
 python data_versions.py activate --data-dir "<testdatastore>" `
@@ -186,18 +185,9 @@ python data_versions.py rollback --data-dir "<testdatastore>" `
 
 De backup is een unieke, geverifieerde kopie van de volledige datastore. Activering kopieert een gevalideerde stagingversie naar `versions/` en wijzigt daarna alleen `active-version.json` via een tijdelijke file en atomische replace; vóór die replace blijft de vorige versie actief. Rollback weigert standaard als bestanden sinds activering zijn veranderd en rapporteert de rij-aantallen; `--confirm-data-loss` is vereist om die wijzigingen bewust te laten vallen. Oude versies worden nooit verwijderd.
 
-Spelers hernoem je normaal in **Beheer > Spelers**. Het offline commando `rename_player.py` werkt alleen met een actieve, *ongewijzigde* ID-versie: zodra de beheer-app een speeldag, scores of reserves in de versie bewaard heeft, weigert het (de bestanden wijken dan af van de hashes in `active-version.json`). Het maakt een nieuwe versie, bewaart de oude naam als alias, maakt eerst een volledige externe backup en activeert daarna atomisch. PlayerID en historische verwijzingen blijven gelijk; reeds gegenereerde Excelbestanden worden niet aangepast. De snapshotgenerator houdt profiel-URLs op basis van de oude naam beschikbaar:
+Spelers hernoem je in **Beheer > Spelers** (`registry_admin.rename_player`): de PlayerID en alle historiek blijven gelijk, de oude naam wordt een alias (bron `rename`) en profiel-URL's op basis van de oude naam blijven werken. Reeds gemaakte Excelbestanden worden niet aangepast. Het vroegere offline commando `rename_player.py` is verwijderd (review R-30): het weigerde zodra de app iets bewaard had, en zolang de container draaide, schreef de app verder in de oude versie.
 
-```powershell
-python rename_player.py --data-dir "<testdatastore>" `
-  --player-id "plr_abcde" `
-  --new-name "Nieuwe naam" `
-  --backup-output "<nieuwe externe backupmap>"
-```
-
-De backupmap moet nog niet bestaan en buiten de datastore en repository liggen. Controleer de nieuwe versie en genereer daarna de publieke snapshot opnieuw; voer dit commando uitsluitend op een tijdelijke testdatastore uit totdat de volledige Fase 4-acceptatie en aparte productiegoedkeuring zijn afgerond.
-
-**Niet op de echte NAS-datastore toepassen.** De hoofdapp, scorebladexport en snapshot-/archiefopbouw zijn op tijdelijke fixtures met een actieve ID-versie getest, maar de volledige Fase 4-acceptatie en productievalidatie zijn nog open. Productieactivatie blijft geblokkeerd totdat de volledige regressie- en acceptatiesuite, deployment-/rollbackcontrole en aparte migratiegoedkeuring gereed zijn. Gebruik deze commando's nu alleen met tijdelijke testdata.
+De migratiecommando's hierboven (`migrate_ids.py`, `stage_ids.py`, `data_versions.py activate`) zijn op 2026-12-02 eenmalig gebruikt om de NAS naar een ID-versie over te zetten. Gebruik ze nu alleen nog met een tijdelijke testdatastore; `data_versions.py rollback` is de terugweg, na een backup.
 
 ## Publieke site: opbouw en preview
 
@@ -209,7 +199,7 @@ python build_static_site.py --output "<nieuwe lege previewmap>"
 python -m http.server --directory "<previewmap>" 8000
 ```
 
-`github_publish.py` genereert op de NAS een afgeleide JSON-snapshot en uploadt die als één `static_snapshot.zip`; de bron-CSV's worden niet door deze nieuwe knopstroom geüpload. De handmatige `publish-mirror.yml`-workflow assembleert het archief met `publish_mirror.py` naar `docs/`, zonder Shinylive-installatie. De eerste productiepublicatie (cutover) gebeurde op 2026-12-02 vanuit de NAS-knop **Opslaan en publiceren**: upload `01d9a5c`, Publish-run `46872805548` en Pages-run `46872852790` geslaagd. Terugdraaien kan door de commit "Update public Manillen mirror" op `main` terug te draaien; de Pages-workflow publiceert dan de vorige `docs/`.
+`github_publish.py` genereert op de NAS een afgeleide JSON-snapshot en uploadt die als één `static_snapshot.zip`; de bron-CSV's worden niet door deze nieuwe knopstroom geüpload. De handmatige `publish-mirror.yml`-workflow assembleert het archief met `publish_mirror.py` naar `docs/`, zonder Shinylive-installatie. Twee publicaties kort na elkaar lopen na elkaar (`concurrency: publish-mirror`, review R-21); een wachtende run haalt bij zijn start de nieuwste upload op. De eerste productiepublicatie (cutover) gebeurde op 2026-12-02 vanuit de NAS-knop **Opslaan en publiceren**: upload `01d9a5c`, Publish-run `46872805548` en Pages-run `46872852790` geslaagd. Terugdraaien kan door de commit "Update public Manillen mirror" op `main` terug te draaien; de Pages-workflow publiceert dan de vorige `docs/`.
 
 Op de publieke site haalt `site/app.js` `data/manifest.json` op met `cache: "no-cache"`, zodat een nieuwe publicatie meteen zichtbaar is ondanks de cache van tien minuten van GitHub Pages; de andere databestanden dragen de `buildId` in hun adres. Op gsm (≤ 600 px) is de paginakop compact, en in de tussenstand blijven # en Speler staan terwijl je de cijfers horizontaal verschuift. Op de publieke site toont Speeldagen W-L-resultaten pas na afloop van de speeldag in de tijdzone `Europe/Amsterdam`; de pagina ververst de status bij een datumwissel. Tot die tijd toont de tafel de spelerslijst zonder uitslagen. Na afloop staan de spelers verticaal gerangschikt op W-L met een plaatsnummer: de plaats volgt uit (gewonnen, gespeeld), gelijke waarden delen een plaats (bv. 1, 2, 2, 2) en het saldo telt niet mee. Een tafel zonder drie geldige spellen krijgt het label Onvolledig; een dubbele spelrij (zelfde datum, tafel en spelnummer) telt nergens mee, ook niet in Tussenstand en profielen, en wordt bij de tafel gemeld. ingevulde reservespelers krijgen, net als in Scores en de Tussenstand, een `*` achter hun naam. Tussenstand en Scores filteren per seizoen (zonder optie voor alle seizoenen); oude seizoenen zonder individuele scores (`hasIndividualData: false`) staan grijs en niet-kiesbaar in de seizoenfilters, en een link naar zo'n seizoen valt terug op het actieve seizoen. Een spelersprofiel heeft geen filters: het toont zelf alle seizoenen met data; Seizoenen toont één overzichtsrij per seizoen en linkt naar de speeldagen wanneer die beschikbaar zijn. Mobiele tabellen blijven tabellen en kunnen horizontaal worden verschoven zonder pagina-overflow. Om verspringen tijdens het laden te vermijden (CLS) maakt een klein inline script in `site/index.html` vóór de eerste weergave lege plaatshouders voor de filters van de route; de aantallen moeten gelijk blijven aan `filterFieldCount` in `site/app.js` (de snapshottest controleert dit). De laadstatus is schermhoog, zodat de voettekst pas na het laden in beeld komt.
 
@@ -273,6 +263,8 @@ docker run --rm -p 8080:8000 -v manillen_data:/app/data manillen:latest
 ```
 
 Open de app lokaal of via Tailscale op `http://<nas-hostnaam>:8080`.
+
+**Zonder rootrechten (review R-22, B9).** De app draait als gebruiker `999:999` (`APP_UID`/`APP_GID` in de `Dockerfile`), de eigenaar van `/volume1/manillen_data`. `docker-entrypoint.sh` start als root, zet de eigenaar van bestanden en mappen in de datamap die nog van een andere gebruiker zijn (bijvoorbeeld van oudere images die als root draaiden) op `999:999` — de inhoud blijft ongewijzigd en het log meldt hoeveel het er waren — en start daarna de app via `setpriv` als die gebruiker. Lukt dat niet, dan draait de app als root verder, met een waarschuwing in het log, zodat bewaren blijft werken. `MANILLEN_RUN_AS_ROOT=1` slaat de overstap bewust over. Een `HEALTHCHECK` vraagt elke 30 seconden de startpagina op; Portainer toont de container als *unhealthy* als de app niet meer antwoordt. Terug naar een vorige image kan gewoon: root kan ook bestanden van `999` lezen en schrijven.
 
 De lokale `docker run`-voorbeeldopdracht gebruikt een Docker-volume met de naam `manillen_data`. De NAS-configuratie in `docker-compose.yml` gebruikt daarentegen een bind mount van `/volume1/manillen_data` naar `/app/data`; zorg dat deze map op de NAS bestaat en schrijfbaar is. Bij een eerste start kopieert de entrypoint alleen ontbrekende basisbestanden naar `/app/data`, waaronder `Scorebladen.xlsx` en de twee historische seizoensbronnen. Bestaande CSV’s en scorebladen worden nooit overschreven. Gegenereerde scorebladen blijven samen met de datastore in de gemounte map staan.
 

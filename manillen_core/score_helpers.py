@@ -17,8 +17,6 @@ try:
 except ImportError:
     from reference_helpers import reserve_reference_token
 
-DEFAULT_SCORES_FILE = Path(__file__).resolve().parent / "data" / "scores_history.csv"
-
 
 GAMES_PER_TABLE = 3
 PLAYERS_PER_TABLE = 4
@@ -56,7 +54,7 @@ def _score_date(play_date):
     raise ValueError("play_date must be a date or string in YYYY-MM-DD / YYYYMMDD format")
 
 
-def load_scores(scores_filename=str(DEFAULT_SCORES_FILE), play_date=None):
+def load_scores(scores_filename, play_date=None):
     selected_date = _score_date(play_date) if play_date is not None else None
     path = Path(scores_filename)
     if not path.exists():
@@ -81,7 +79,7 @@ def load_scores(scores_filename=str(DEFAULT_SCORES_FILE), play_date=None):
 
 
 def compute_standings(
-    scores_filename=str(DEFAULT_SCORES_FILE),
+    scores_filename,
     play_date=None,
     season=None,
     history_filename=None,
