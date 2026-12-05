@@ -72,7 +72,7 @@ def validate_active_data(data_root=DATA_DIR):
     try:
         return validate_version_directory(directory)
     except (OSError, ValueError) as error:
-        raise RuntimeError(f"Active data version failed validation: {error}") from error
+        raise RuntimeError(f"De actieve gegevensversie is ongeldig: {error}") from error
 
 
 def assert_legacy_data_compatible(data_root=DATA_DIR):

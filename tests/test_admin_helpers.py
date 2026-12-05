@@ -1,6 +1,7 @@
 """Beheer-app helpers (Fase 7B): start screen focus and publication status."""
 import io
 import json
+from pathlib import Path
 
 import pytest
 
@@ -11,6 +12,7 @@ from manillen_core.admin_helpers import (
     long_date_label,
     public_site_url,
     publication_state,
+    publication_text,
 )
 
 
@@ -70,3 +72,36 @@ def test_fetch_live_build_id_rejects_a_manifest_without_build_id(monkeypatch):
     )
     with pytest.raises(ValueError):
         fetch_live_build_id("https://example.org/site/")
+
+
+def test_publication_text_tells_local_problems_from_an_unreachable_site():
+    """R-18: a local data problem is not reported as a network problem."""
+    local, live = publication_text({"status": "local_error", "detail": "seasons.csv, rij 3."})
+    assert not live
+    assert "lokale gegevens kloppen niet" in local and "seasons.csv, rij 3." in local
+    assert "internet" not in local
+
+    offline, live = publication_text({"status": "error"})
+    assert not live
+    assert "niet bereikbaar" in offline and "internetverbinding" in offline
+
+
+def test_github_configuration_errors_are_dutch_and_say_where_to_fix(monkeypatch):
+    from github_publish import GitHubPublishError, _github_config
+
+    for name in ("GITHUB_TOKEN", "GITHUB_REPOSITORY", "GITHUB_WORKFLOW"):
+        monkeypatch.delenv(name, raising=False)
+    with pytest.raises(GitHubPublishError, match="niet ingesteld op de NAS.*Portainer"):
+        _github_config()
+    monkeypatch.setenv("GITHUB_TOKEN", "test-token")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "geen-schuine-streep")
+    monkeypatch.setenv("GITHUB_WORKFLOW", "publish-mirror.yml")
+    with pytest.raises(GitHubPublishError, match="eigenaar/repository"):
+        _github_config()
+
+
+def test_the_date_field_has_a_dutch_tooltip_and_calendar():
+    """R-18: no "Date format: yyyy-mm-dd" from Shiny's default."""
+    source = (Path(__file__).resolve().parents[1] / "app.py").read_text(encoding="utf-8")
+    assert "ui.input_date(" in source and source.count("ui.input_date(") == 1
+    assert 'language="nl"' in source and "Datum als jjjj-mm-dd" in source

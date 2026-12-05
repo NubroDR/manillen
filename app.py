@@ -35,6 +35,7 @@ from manillen_core.admin_helpers import (
     long_date_label,
     public_site_url,
     publication_state,
+    publication_text,
     script_json,
 )
 from manillen_core.data_helpers import (
@@ -53,6 +54,7 @@ from manillen_core.season_helpers import (
     load_seasons,
     next_season_values,
     reopen_season,
+    SeasonError,
 )
 from reserve_assignments import (
     get_reserve_assignments,
@@ -241,40 +243,22 @@ def _goto_button(label, tab, play_date=None, class_="secondary-button"):
     )
 
 
-def _publication_text(state):
-    """User-facing text for a publication check, and whether it is live."""
-    state = state or {}
-    status = state.get("status", "checking")
-    if status == "unconfigured":
-        return "Publieke site niet ingesteld (GITHUB_REPOSITORY ontbreekt).", False
-    if status == "checking":
-        return "Publieke site controleren…", False
-    if status == "live":
-        return (
-            f"De publieke site toont de huidige gegevens (gegevensversie {state.get('live', '')}).",
-            True,
-        )
-    if status == "outdated":
-        if state.get("started"):
-            return (
-                "Publicatie gestart. De publieke site is meestal binnen enkele "
-                "minuten bijgewerkt; controleer dan opnieuw.",
-                False,
-            )
-        return (
-            "De publieke site toont nog niet de laatste gegevens. "
-            "Publiceer om ze bij te werken.",
-            False,
-        )
-    return (
-        "De publieke site kon niet gecontroleerd worden. "
-        "Controleer de internetverbinding van de NAS.",
-        False,
-    )
+def _dutch_date_input(input_id, label, **kwargs):
+    """A date field with a Dutch calendar, Monday first and a Dutch tooltip."""
+    field = ui.input_date(input_id, label, language="nl", weekstart=1, **kwargs)
+
+    def retitle(tag):
+        for child in getattr(tag, "children", []):
+            if getattr(child, "name", None) == "input":
+                child.attrs["title"] = "Datum als jjjj-mm-dd"
+            retitle(child)
+
+    retitle(field)
+    return field
 
 
 def _publication_view(state):
-    text, live = _publication_text(state)
+    text, live = publication_text(state)
     return ui.div(
         ui.p(text, class_="publication-text" + (" is-live" if live else "")),
         ui.div(
@@ -343,7 +327,7 @@ def _today_view(today, publication):
             f" Reservenamen: {min(reserves_named, reserves_needed)} van "
             f"{reserves_needed} ingevuld."
         )
-    publication_detail, published = _publication_text(publication)
+    publication_detail, published = publication_text(publication)
     table_label = "tafel" if len(tables) == 1 else "tafels"
     steps = [
         _today_step(
@@ -715,7 +699,7 @@ players = sorted(REFERENCE_ADAPTER.player_pool(), key=str.casefold) if REFERENCE
 
 def _error_message(error):
     """Dutch text for an error; registry errors are already written for people."""
-    if isinstance(error, registry_admin.RegistryError):
+    if isinstance(error, (registry_admin.RegistryError, SeasonError)):
         return str(error)
     return dutch_error(error)
 
@@ -911,7 +895,7 @@ def app_ui(request):
                 "Speeldag",
                 ui.div(
                     ui.h2("Speeldag opmaken"),
-                    ui.input_date("play_date", "Speeldatum", value=_today()),
+                    _dutch_date_input("play_date", "Speeldatum", value=_today()),
                     ui.input_selectize(
                         "play_location",
                         "Locatie",
@@ -1070,6 +1054,12 @@ def app_ui(request):
                                 _closed_season_choices(seasons),
                             ),
                             ui.input_action_button("reopen_season_action", "Heropen seizoen"),
+                            ui.p(
+                                "Kan alleen voor het laatst afgesloten seizoen, zolang het "
+                                "nieuwe seizoen nog geen speeldagen heeft. Dat lege seizoen "
+                                "verdwijnt dan.",
+                                class_="playday-meta",
+                            ),
                             class_="reopen-season",
                         ),
                         ui.output_ui("season_status"),
@@ -1121,6 +1111,10 @@ def server(input: Inputs, output: Outputs, session: Session):
             return {"status": "unconfigured"}
         try:
             local = await asyncio.to_thread(snapshot_build_id, data_dir)
+        except Exception as error:
+            # The local data cannot be turned into a site (review R-18).
+            return {"status": "local_error", "detail": _error_message(error)}
+        try:
             live = await asyncio.to_thread(fetch_live_build_id, site_url)
         except Exception:
             return {"status": "error"}
@@ -1760,7 +1754,7 @@ def server(input: Inputs, output: Outputs, session: Session):
         if not label:
             return
         try:
-            reopen_season(SEASONS_FILE, label)
+            removed = reopen_season(SEASONS_FILE, label)
             updated = load_seasons(SEASONS_FILE)
             choices = {
                 row["Season"]: f"S{row['SeasonNumber']} · {row['Season']}"
@@ -1770,10 +1764,14 @@ def server(input: Inputs, output: Outputs, session: Session):
             ui.update_select("play_season", choices=choices, selected=active["Season"])
             ui.update_select("admin_season", choices={"": "Alle seizoenen", **choices}, selected=active["Season"])
             ui.update_select("reopen_season", choices=_closed_season_choices(updated))
-            season_message.set(("success", f"Seizoen {label} is heropend."))
+            season_message.set((
+                "success",
+                f"Seizoen {label} is heropend."
+                + (f" Het lege seizoen {removed} is verwijderd." if removed else ""),
+            ))
             history_refresh.set(history_refresh() + 1)
         except Exception as error:
-            season_message.set(("error", f"Seizoen heropenen mislukt: {error}"))
+            season_message.set(("error", f"Seizoen heropenen mislukt: {_error_message(error)}"))
 
     async def run_publication():
         """Start the GitHub publication; return True when it was started."""
@@ -1796,10 +1794,13 @@ def server(input: Inputs, output: Outputs, session: Session):
             return True
         except GitHubPublishError as error:
             publish_message.set(("error", str(error)))
-        except Exception:
+        except Exception as error:
+            # Not a GitHub error: the local data could not be turned into
+            # the site, so nothing was sent (review R-18).
             publish_message.set((
                 "error",
-                "GitHub-publicatie mislukt door een onverwachte fout.",
+                "Niet gepubliceerd: de lokale gegevens kloppen niet, er is niets "
+                f"verstuurd. {_error_message(error)}",
             ))
         finally:
             publish_running.set(False)

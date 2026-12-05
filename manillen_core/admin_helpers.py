@@ -103,3 +103,45 @@ def fetch_live_build_id(site_url, timeout=6):
 def publication_state(local_build_id, live_build_id):
     """'live' when the public site shows the current data, else 'outdated'."""
     return "live" if local_build_id == live_build_id else "outdated"
+
+
+def publication_text(state):
+    """User-facing text for a publication check, and whether it is live."""
+    state = state or {}
+    status = state.get("status", "checking")
+    if status == "unconfigured":
+        return (
+            "Het adres van de publieke site is niet ingesteld op de NAS "
+            "(GITHUB_REPOSITORY in de stack in Portainer).",
+            False,
+        )
+    if status == "local_error":
+        return (
+            "De lokale gegevens kloppen niet, dus de publieke site kan niet "
+            f"bijgewerkt worden. {state.get('detail', '')}".strip(),
+            False,
+        )
+    if status == "checking":
+        return "Publieke site controleren…", False
+    if status == "live":
+        return (
+            f"De publieke site toont de huidige gegevens (gegevensversie {state.get('live', '')}).",
+            True,
+        )
+    if status == "outdated":
+        if state.get("started"):
+            return (
+                "Publicatie gestart. De publieke site is meestal binnen enkele "
+                "minuten bijgewerkt; controleer dan opnieuw.",
+                False,
+            )
+        return (
+            "De publieke site toont nog niet de laatste gegevens. "
+            "Publiceer om ze bij te werken.",
+            False,
+        )
+    return (
+        "De publieke site is niet bereikbaar, dus de controle kon niet. "
+        "Controleer de internetverbinding van de NAS en probeer opnieuw.",
+        False,
+    )
