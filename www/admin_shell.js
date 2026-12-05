@@ -34,7 +34,9 @@
   function init() {
     const navigation = document.getElementById("admin-navigation");
     const menu = document.getElementById("navigation-toggle");
-    const tabs = document.querySelector(".app-shell > .nav-tabs, .app-shell .tabbable > .nav-tabs");
+    const tabs = document.querySelector(
+      "#main-content > .nav-tabs, .app-shell > .nav-tabs, .app-shell .tabbable > .nav-tabs",
+    );
     if (navigation && tabs && !navigation.contains(tabs)) navigation.prepend(tabs);
 
     const closeMenu = (returnFocus) => {
@@ -62,6 +64,39 @@
     setTheme(root.dataset.theme === "dark", false);
     document.getElementById("theme-toggle")?.addEventListener("click", () => {
       setTheme(root.dataset.theme !== "dark", true);
+    });
+
+    // Review R-11: the clear button of a location field is a real, labelled
+    // button, and after clearing the cursor is back in the field so a new
+    // location can be typed straight away.
+    const labelClearButtons = () => {
+      document.querySelectorAll(".selectize-control .clear:not([role])").forEach((button) => {
+        button.setAttribute("role", "button");
+        button.setAttribute("tabindex", "0");
+        button.setAttribute("aria-label", button.title || "Wissen");
+        // The "Add ..." line for a typed value, in Dutch.
+        const select = button.closest(".selectize-control")?.previousElementSibling;
+        const render = select?.selectize?.settings?.render;
+        if (render) {
+          render.option_create = (data, escape) => (
+            `<div class="create">Nieuwe locatie: <strong>${escape(data.input)}</strong></div>`
+          );
+        }
+      });
+    };
+    labelClearButtons();
+    new MutationObserver(labelClearButtons).observe(document.body, { childList: true, subtree: true });
+    document.addEventListener("click", (event) => {
+      const clear = event.target.closest?.(".selectize-control .clear");
+      if (!clear) return;
+      const select = clear.closest(".selectize-control")?.previousElementSibling;
+      window.setTimeout(() => select?.selectize?.focus(), 0);
+    }, true);
+    document.addEventListener("keydown", (event) => {
+      if ((event.key === "Enter" || event.key === " ") && event.target.matches?.(".selectize-control .clear")) {
+        event.preventDefault();
+        event.target.click();
+      }
     });
 
     // Brand: back to the start screen without reloading.

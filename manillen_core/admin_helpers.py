@@ -145,3 +145,15 @@ def publication_text(state):
         "Controleer de internetverbinding van de NAS en probeer opnieuw.",
         False,
     )
+
+
+def configuration_label(index, score):
+    """The choice label of a generated table layout (review R-25).
+
+    ``score`` is the highest number of earlier games together of any two
+    players at one table; the organiser reads it as "how often together".
+    """
+    name = "Beste indeling" if index == 0 else f"Alternatief {index}"
+    if score <= 0:
+        return f"{name} (niemand speelde al samen)"
+    return f"{name} (max. {score}× al samen)"

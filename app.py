@@ -36,6 +36,7 @@ from manillen_core.admin_helpers import (
     public_site_url,
     publication_state,
     publication_text,
+    configuration_label,
     script_json,
 )
 from manillen_core.data_helpers import (
@@ -243,6 +244,21 @@ def _goto_button(label, tab, play_date=None, class_="secondary-button"):
     )
 
 
+def _location_options():
+    """Selectize options for a location field: choose or type, in Dutch.
+
+    Review R-11: a clear button empties the field so a new location can be
+    typed; selectize blocks typing while a location is chosen.
+    """
+    return {
+        "placeholder": "Kies of typ een locatie...",
+        "create": True,
+        "allowEmptyOption": True,
+        # The Dutch "Nieuwe locatie: ..." line is set in www/admin_shell.js.
+        "plugins": {"clear_button": {"title": "Locatie wissen"}},
+    }
+
+
 def _dutch_date_input(input_id, label, **kwargs):
     """A date field with a Dutch calendar, Monday first and a Dutch tooltip."""
     field = ui.input_date(input_id, label, language="nl", weekstart=1, **kwargs)
@@ -292,7 +308,7 @@ def _today_step(number, title, detail, done, actions=None):
     return ui.tags.li(
         ui.span("✓" if done else str(number), class_="today-step-marker", aria_hidden="true"),
         ui.div(
-            ui.h3(title),
+            ui.h2(title),
             ui.p(detail, class_="today-step-detail"),
             ui.span("Klaar" if done else "Nog te doen", class_="visually-hidden"),
             actions,
@@ -308,6 +324,7 @@ def _today_view(today, publication):
     focus, kind = focus_playday(dates, today)
     if focus is None:
         return ui.div(
+            ui.h1("Vandaag"),
             ui.p("Nog geen speeldagen.", class_="empty-state"),
             _goto_button("Speeldag opmaken", TAB_DAY, class_="btn-primary"),
             class_="today-view",
@@ -375,7 +392,7 @@ def _today_view(today, publication):
         notice,
         ui.div(
             ui.p(heading, class_="eyebrow"),
-            ui.h2(long_date_label(focus)),
+            ui.h1(long_date_label(focus)),
             class_="today-heading",
         ),
         ui.tags.ol(*steps, class_="today-steps"),
@@ -518,7 +535,7 @@ def _score_entry_tables(play_date):
         ))
         sections.append(ui.div(
             ui.div(
-                ui.h3(f"Tafel {table}"),
+                ui.h2(f"Tafel {table}"),
                 ui.span(f"Opgeslagen {status}", class_="score-table-status" + (" is-complete" if is_complete else "")),
                 ui.span("Niet opgeslagen", class_="score-table-dirty", hidden=True),
                 class_="score-table-header",
@@ -640,7 +657,7 @@ def player_selector(player_names, selected=None):
                         chip.append(label, remove); chips.appendChild(chip);
                     }});
                     const amount = selected.size; const remainder = amount % 4;
-                    count.textContent = `${{amount}} speler${{amount === 1 ? '' : 's'}} geselecteerd` + (remainder ? ` · ${{4 - remainder}} reserve nodig` : ' · deelbaar door 4');
+                    count.textContent = `${{amount}} speler${{amount === 1 ? '' : 's'}} geselecteerd` + (remainder ? ` · ${{4 - remainder}} ${{4 - remainder === 1 ? 'reserve' : 'reserves'}} nodig` : ' · deelbaar door 4');
                 }};
                 search.addEventListener('input', () => {{ showSuggestions(); render(); }});
                 search.addEventListener('focus', () => {{ showSuggestions(); render(); }});
@@ -885,192 +902,201 @@ def app_ui(request):
             ),
             class_="admin-header",
         ),
-        ui.navset_tab(
-            ui.nav_panel(
-                "Vandaag",
-                ui.div(ui.output_ui("today_overview"), class_="panel"),
-                value=TAB_TODAY,
-            ),
-            ui.nav_panel(
-                "Speeldag",
-                ui.div(
-                    ui.h2("Speeldag opmaken"),
-                    _dutch_date_input("play_date", "Speeldatum", value=_today()),
-                    ui.input_selectize(
-                        "play_location",
-                        "Locatie",
-                        {
-                            "": "Kies een bestaande locatie of typ een nieuwe",
-                            **_location_choices(),
-                        },
-                        selected="",
-                        options={
-                            "placeholder": "Kies of typ een locatie...",
-                            "create": True,
-                            "allowEmptyOption": True,
-                        },
-                    ),
-                    ui.input_select(
-                        "play_season",
-                        "Seizoen",
-                        season_choices,
-                        selected=active_season["Season"],
-                    ),
-                    ui.output_ui("player_selector_ui"),
-                    ui.input_action_button("generate", "Genereer indeling", class_="btn-primary"),
-                    ui.input_select(
-                        "configuration_choice",
-                        "Indeling bekijken en bewaren",
-                        {"0": "Beste indeling"},
-                        selected="0",
-                    ),
-                    ui.output_ui("generation_status"),
-                    ui.output_ui("configurations"),
-                    ui.output_ui("confirmation_controls"),
-                    ui.output_ui("saved_day_actions"),
-                    class_="panel",
+        # Review R-27: one main landmark; each tab has its own h1.
+        ui.tags.main(
+            ui.navset_tab(
+                ui.nav_panel(
+                    "Vandaag",
+                    ui.div(ui.output_ui("today_overview"), class_="panel"),
+                    value=TAB_TODAY,
                 ),
-                value=TAB_DAY,
-            ),
-            ui.nav_panel(
-                "Scorebladen",
-                ui.div(
-                    ui.h2("Scorebladen"),
-                    ui.p("Vul de reservenamen in en maak de scorebladen voor een speeldag."),
-                    ui.input_select("score_date", "Speeldag", date_choices, selected=focus or ""),
-                    ui.layout_columns(
-                        ui.output_ui("reserve_fields"),
-                    ),
-                    ui.output_ui("reserve_warning"),
-                    ui.output_ui("reserve_controls"),
-                    ui.output_ui("scoreblad_actions"),
-                    ui.output_ui("scoreblad_status"),
-                    class_="panel",
-                ),
-                value=TAB_SHEETS,
-            ),
-            ui.nav_panel(
-                "Scores invoeren",
-                ui.div(
-                    ui.h2("Scores invoeren"),
-                    ui.input_select("score_entry_date", "Speeldag", date_choices, selected=focus or ""),
-                    ui.output_ui("score_entry_tables"),
+                ui.nav_panel(
+                    "Speeldag",
                     ui.div(
-                        ui.p("", class_="score-unsaved-summary", aria_live="polite"),
-                        ui.output_ui("score_entry_status"),
-                        ui.output_ui("score_publish_status"),
-                        # Review R-23: games without 101 are confirmed once
-                        # before saving (www/score_entry.js).
+                        ui.h1("Speeldag opmaken"),
                         ui.div(
-                            ui.p(class_="score-confirm-text"),
                             ui.div(
-                                ui.tags.button(
-                                    "Ja, toch opslaan", type="button",
-                                    class_="btn btn-success", data_score_confirm="yes",
+                                _dutch_date_input("play_date", "Speeldatum", value=_today()),
+                                ui.input_selectize(
+                                    "play_location",
+                                    "Locatie",
+                                    {
+                                        "": "Kies een bestaande locatie of typ een nieuwe",
+                                        **_location_choices(),
+                                    },
+                                    selected="",
+                                    options=_location_options(),
                                 ),
-                                ui.tags.button(
-                                    "Nee, verbeteren", type="button",
-                                    class_="btn secondary-button", data_score_confirm="no",
+                                ui.input_select(
+                                    "play_season",
+                                    "Seizoen",
+                                    season_choices,
+                                    selected=active_season["Season"],
                                 ),
+                                ui.output_ui("player_selector_ui"),
+                                ui.input_action_button("generate", "Genereer indeling", class_="btn-primary"),
+                                ui.output_ui("generation_status"),
+                                class_="playday-form",
+                            ),
+                            ui.div(
+                                ui.input_select(
+                                    "configuration_choice",
+                                    "Indeling bekijken en bewaren",
+                                    {"0": "Beste indeling"},
+                                    selected="0",
+                                ),
+                                ui.output_ui("configurations"),
+                                ui.output_ui("confirmation_controls"),
+                                ui.output_ui("saved_day_actions"),
+                                class_="playday-result",
+                            ),
+                            class_="playday-layout",
+                        ),
+                        class_="panel",
+                    ),
+                    value=TAB_DAY,
+                ),
+                ui.nav_panel(
+                    "Scorebladen",
+                    ui.div(
+                        ui.h1("Scorebladen"),
+                        ui.p("Vul de reservenamen in en maak de scorebladen voor een speeldag."),
+                        ui.input_select("score_date", "Speeldag", date_choices, selected=focus or ""),
+                        ui.layout_columns(
+                            ui.output_ui("reserve_fields"),
+                        ),
+                        ui.output_ui("reserve_warning"),
+                        ui.output_ui("reserve_controls"),
+                        ui.output_ui("scoreblad_actions"),
+                        ui.output_ui("scoreblad_status"),
+                        class_="panel",
+                    ),
+                    value=TAB_SHEETS,
+                ),
+                ui.nav_panel(
+                    "Scores invoeren",
+                    ui.div(
+                        ui.h1("Scores invoeren"),
+                        ui.input_select("score_entry_date", "Speeldag", date_choices, selected=focus or ""),
+                        ui.output_ui("score_entry_tables"),
+                        ui.div(
+                            ui.p("", class_="score-unsaved-summary", aria_live="polite"),
+                            ui.output_ui("score_entry_status"),
+                            ui.output_ui("score_publish_status"),
+                            # Review R-23: games without 101 are confirmed once
+                            # before saving (www/score_entry.js).
+                            ui.div(
+                                ui.p(class_="score-confirm-text"),
+                                ui.div(
+                                    ui.tags.button(
+                                        "Ja, toch opslaan", type="button",
+                                        class_="btn btn-success", data_score_confirm="yes",
+                                    ),
+                                    ui.tags.button(
+                                        "Nee, verbeteren", type="button",
+                                        class_="btn secondary-button", data_score_confirm="no",
+                                    ),
+                                    class_="action-row",
+                                ),
+                                class_="status score-warning score-confirm",
+                                role="alert",
+                                hidden=True,
+                            ),
+                            ui.div(
+                                ui.input_action_button(
+                                    "save_scores",
+                                    "Opslaan",
+                                    class_="btn-success score-save-button",
+                                ),
+                                ui.input_action_button(
+                                    "save_and_publish",
+                                    "Opslaan en publiceren",
+                                    class_="btn-primary score-save-button",
+                                ),
+                                class_="score-action-buttons",
+                            ),
+                            class_="score-actions",
+                        ),
+                        ui.tags.script(SCORE_ENTRY_JS),
+                        class_="panel score-panel",
+                    ),
+                    value=TAB_SCORES,
+                ),
+                ui.nav_panel(
+                    "Beheer",
+                    ui.div(
+                        ui.h1("Beheer"),
+                        ui.tags.section(
+                            ui.h2("Publiceren"),
+                            ui.output_ui("admin_publication"),
+                            class_="admin-section",
+                        ),
+                        ui.tags.section(
+                            ui.h2("Speeldagen"),
+                            ui.input_select(
+                                "admin_season",
+                                "Seizoen",
+                                {"": "Alle seizoenen", **season_choices},
+                                selected=active_season["Season"],
+                            ),
+                            ui.output_ui("admin_playdays"),
+                            class_="admin-section",
+                        ),
+                        ui.tags.section(
+                            ui.h2("Spelers"),
+                            ui.output_ui("registry_status"),
+                            ui.div(
+                                ui.input_text("new_player_name", "Nieuwe speler", placeholder="Naam"),
+                                ui.input_checkbox("new_player_pool", "In de pool", value=True),
+                                ui.input_action_button("add_player", "Speler toevoegen", class_="btn-primary"),
+                                class_="registry-add",
+                            ),
+                            ui.output_ui("admin_players"),
+                            class_="admin-section",
+                        ),
+                        ui.tags.section(
+                            ui.h2("Locaties"),
+                            ui.div(
+                                ui.input_text("new_location_name", "Nieuwe locatie", placeholder="Naam"),
+                                ui.input_action_button("add_location", "Locatie toevoegen", class_="btn-primary"),
+                                class_="registry-add",
+                            ),
+                            ui.output_ui("admin_locations"),
+                            class_="admin-section",
+                        ),
+                        ui.tags.section(
+                            ui.h2("Seizoenen"),
+                            ui.output_ui("admin_seasons"),
+                            ui.div(
+                                ui.input_action_button("new_season", "Nieuw seizoen starten", class_="btn-primary"),
                                 class_="action-row",
                             ),
-                            class_="status score-warning score-confirm",
-                            role="alert",
-                            hidden=True,
-                        ),
-                        ui.div(
-                            ui.input_action_button(
-                                "save_scores",
-                                "Opslaan",
-                                class_="btn-success score-save-button",
+                            ui.div(
+                                ui.input_select(
+                                    "reopen_season",
+                                    "Afgesloten seizoen heropenen",
+                                    _closed_season_choices(seasons),
+                                ),
+                                ui.input_action_button("reopen_season_action", "Heropen seizoen"),
+                                ui.p(
+                                    "Kan alleen voor het laatst afgesloten seizoen, zolang het "
+                                    "nieuwe seizoen nog geen speeldagen heeft. Dat lege seizoen "
+                                    "verdwijnt dan.",
+                                    class_="playday-meta",
+                                ),
+                                class_="reopen-season",
                             ),
-                            ui.input_action_button(
-                                "save_and_publish",
-                                "Opslaan en publiceren",
-                                class_="btn-primary score-save-button",
-                            ),
-                            class_="score-action-buttons",
+                            ui.output_ui("season_status"),
+                            class_="admin-section",
                         ),
-                        class_="score-actions",
+                        class_="panel",
                     ),
-                    ui.tags.script(SCORE_ENTRY_JS),
-                    class_="panel score-panel",
+                    value=TAB_ADMIN,
                 ),
-                value=TAB_SCORES,
+                id="tabs",
+                selected=TAB_TODAY,
             ),
-            ui.nav_panel(
-                "Beheer",
-                ui.div(
-                    ui.h2("Beheer"),
-                    ui.tags.section(
-                        ui.h3("Publiceren"),
-                        ui.output_ui("admin_publication"),
-                        class_="admin-section",
-                    ),
-                    ui.tags.section(
-                        ui.h3("Speeldagen"),
-                        ui.input_select(
-                            "admin_season",
-                            "Seizoen",
-                            {"": "Alle seizoenen", **season_choices},
-                            selected=active_season["Season"],
-                        ),
-                        ui.output_ui("admin_playdays"),
-                        class_="admin-section",
-                    ),
-                    ui.tags.section(
-                        ui.h3("Spelers"),
-                        ui.output_ui("registry_status"),
-                        ui.div(
-                            ui.input_text("new_player_name", "Nieuwe speler", placeholder="Naam"),
-                            ui.input_checkbox("new_player_pool", "In de pool", value=True),
-                            ui.input_action_button("add_player", "Speler toevoegen", class_="btn-primary"),
-                            class_="registry-add",
-                        ),
-                        ui.output_ui("admin_players"),
-                        class_="admin-section",
-                    ),
-                    ui.tags.section(
-                        ui.h3("Locaties"),
-                        ui.div(
-                            ui.input_text("new_location_name", "Nieuwe locatie", placeholder="Naam"),
-                            ui.input_action_button("add_location", "Locatie toevoegen", class_="btn-primary"),
-                            class_="registry-add",
-                        ),
-                        ui.output_ui("admin_locations"),
-                        class_="admin-section",
-                    ),
-                    ui.tags.section(
-                        ui.h3("Seizoenen"),
-                        ui.output_ui("admin_seasons"),
-                        ui.div(
-                            ui.input_action_button("new_season", "Nieuw seizoen starten", class_="btn-primary"),
-                            class_="action-row",
-                        ),
-                        ui.div(
-                            ui.input_select(
-                                "reopen_season",
-                                "Afgesloten seizoen heropenen",
-                                _closed_season_choices(seasons),
-                            ),
-                            ui.input_action_button("reopen_season_action", "Heropen seizoen"),
-                            ui.p(
-                                "Kan alleen voor het laatst afgesloten seizoen, zolang het "
-                                "nieuwe seizoen nog geen speeldagen heeft. Dat lege seizoen "
-                                "verdwijnt dan.",
-                                class_="playday-meta",
-                            ),
-                            class_="reopen-season",
-                        ),
-                        ui.output_ui("season_status"),
-                        class_="admin-section",
-                    ),
-                    class_="panel",
-                ),
-                value=TAB_ADMIN,
-            ),
-            id="tabs",
-            selected=TAB_TODAY,
+            id="main-content",
         ),
         ui.tags.script(ADMIN_SHELL_JS),
         class_="app-shell",
@@ -1471,8 +1497,7 @@ def server(input: Inputs, output: Outputs, session: Session):
             ui.update_select(
                 "configuration_choice",
                 choices={
-                    str(index): ("Beste indeling" if index == 0 else f"Alternatief {index}")
-                    + f" (score {score})"
+                    str(index): configuration_label(index, score)
                     for index, (score, _) in enumerate(results)
                 },
                 selected="0",
@@ -1616,6 +1641,8 @@ def server(input: Inputs, output: Outputs, session: Session):
             )
             verb = "vervangen" if replace else "bewaard"
             generation_message.set(("success", f"Speeldag {play_date} is {verb}."))
+            # Review R-11: the next playday starts without the old location.
+            ui.update_selectize("play_location", selected="")
             configuration_state.set([])
             saved_date.set(play_date)
             preferred_date.set(play_date)
@@ -1981,11 +2008,7 @@ def server(input: Inputs, output: Outputs, session: Session):
                     "Locatie",
                     choices,
                     selected=current,
-                    options={
-                        "placeholder": "Kies of typ een locatie...",
-                        "create": True,
-                        "allowEmptyOption": True,
-                    },
+                    options=_location_options(),
                 ),
                 ui.p(
                     "Geldt voor alle tafels van deze speeldag. Publiceer daarna om "
@@ -2020,7 +2043,12 @@ def server(input: Inputs, output: Outputs, session: Session):
                 registry_admin.ensure_location(location, DATA_DIR)
                 _refresh_references()
             set_playday_location(play_date, location, str(HISTORY_FILE))
-            playday_message.set(None)
+            # Review R-25: confirm the change.
+            playday_message.set((
+                "success",
+                f"Locatie van {play_date} bewaard: {location}." if location
+                else f"Locatie van {play_date} gewist.",
+            ))
             registry_refresh.set(registry_refresh() + 1)
             history_refresh.set(history_refresh() + 1)
         except Exception as error:
@@ -2302,13 +2330,13 @@ def maintenance_ui(request):
         ),
         ui.tags.main(
             ui.div(
-                ui.h2("Onderhoud nodig"),
+                ui.h1("Onderhoud nodig"),
                 ui.p("De beheer-app staat in een veilige modus: de gegevens op de NAS zijn "
                      "ongeldig, dus de app toont niets en kan niets bewaren."),
                 ui.div(problem["text"], class_="status error-status", role="alert"),
                 ui.p(ui.tags.strong("Er is niets gewijzigd."),
                      " Zolang deze pagina verschijnt, schrijft de app niets weg."),
-                ui.h3("Wat nu?"),
+                ui.h2("Wat nu?"),
                 ui.tags.ol(*[ui.tags.li(step) for step in steps], class_="maintenance-steps"),
                 ui.tags.details(
                     ui.tags.summary("Technische melding"),

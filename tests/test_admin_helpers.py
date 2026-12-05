@@ -7,6 +7,7 @@ import pytest
 
 from manillen_core import admin_helpers
 from manillen_core.admin_helpers import (
+    configuration_label,
     fetch_live_build_id,
     focus_playday,
     long_date_label,
@@ -105,3 +106,17 @@ def test_the_date_field_has_a_dutch_tooltip_and_calendar():
     source = (Path(__file__).resolve().parents[1] / "app.py").read_text(encoding="utf-8")
     assert "ui.input_date(" in source and source.count("ui.input_date(") == 1
     assert 'language="nl"' in source and "Datum als jjjj-mm-dd" in source
+
+
+
+def test_layout_labels_say_how_often_players_were_together():
+    """R-25: no bare "score 0" for the organiser."""
+    assert configuration_label(0, 0) == "Beste indeling (niemand speelde al samen)"
+    assert configuration_label(2, 3) == "Alternatief 2 (max. 3× al samen)"
+
+
+def test_the_reserve_count_text_uses_the_plural():
+    source = (Path(__file__).resolve().parents[1] / "app.py").read_text(encoding="utf-8")
+    assert "reserve nodig`" not in source
+    assert "'reserve' : 'reserves'" in source
+
