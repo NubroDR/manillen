@@ -1078,6 +1078,7 @@ select:focus-visible {
 }
 
 /* A table title on Speeldagen keeps its heading look. */
+.day-card > h3 .result-link,
 .table-card h3 .result-link {
   font-weight: inherit;
 }

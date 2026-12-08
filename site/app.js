@@ -619,7 +619,21 @@ function playdaysView(data, route, params) {
   for (const day of days) {
     const showResults = playdayHasPassed(day.date);
     const card = element("section", undefined, "day-card");
-    const title = element("h3", day.date);
+    const title = element("h3");
+    const daySeason = day.season || (data.season !== "all" ? data.season : "");
+    // After the playday, the date opens that day's standings (before, the
+    // results stay hidden, as on this page).
+    if (showResults && daySeason && day.tables.some(
+      (tableData) => tableData.standings.some(({ wins, losses }) => wins + losses > 0),
+    )) {
+      title.append(valueLink(
+        day.date,
+        routeHash("tussenstand", new URLSearchParams({ seizoen: daySeason, datum: day.date })),
+        "Bekijk de stand van deze speeldag",
+      ));
+    } else {
+      title.textContent = day.date;
+    }
     if (day.location) {
       title.append(element("span", ` · ${day.location}`));
     }
@@ -880,7 +894,14 @@ function seasonsView(seasonData) {
       }
       return [
         cell("Seizoen", `S${item?.seasonNumber ?? season.seasonNumber}`),
-        cell("Label", season.season),
+        linkCell(
+          "Label",
+          season.season,
+          item && hasSeasonData(item)
+            ? routeHash("tussenstand", new URLSearchParams({ seizoen: season.season }))
+            : "",
+          "Bekijk de tussenstand",
+        ),
         cell("Pool", item?.poolSize ?? season.poolSize, "numeric"),
         awardCell("🥇 Goud", season.awards.Gold, "rank-gold"),
         awardCell("🥈 Zilver", season.awards.Silver, "rank-silver"),
@@ -1019,7 +1040,12 @@ function rankingSection(history) {
     details.append(table(
       ["Speeldag", "Plaats"],
       points.map((point) => [
-        cell("Speeldag", point.date),
+        linkCell(
+          "Speeldag",
+          point.date,
+          routeHash("speeldagen", new URLSearchParams({ seizoen: point.season, datum: point.date })),
+          "Bekijk de speeldag",
+        ),
         cell("Plaats", rankLabel(point.rank, point.rankedPlayers), "numeric"),
       ]),
       "data-table",
