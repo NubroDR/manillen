@@ -257,6 +257,11 @@ def _season_snapshot(
         )
         playdays.append({
             "date": play_date,
+            # Lets the all-seasons view link a W-L result to the right season.
+            "season": next(
+                (record["Season"] for record in table_records if record["Season"]),
+                season or "",
+            ),
             "location": location,
             "playersPresent": len({
                 player

@@ -506,8 +506,14 @@ def test_snapshot_is_deterministic_json_only_and_never_changes_source(tmp_path):
         assert all(set(row) == score_keys for row in payload["scores"])
         for day in payload["playdays"]:
             assert set(day) == {
-                "date", "location", "playersPresent", "tables", "standings",
+                "date", "season", "location", "playersPresent", "tables", "standings",
             }
+            # The playday's own season, also in the all-seasons file, so a
+            # W-L result can link to the right season on Scores.
+            if payload["season"] != "all":
+                assert day["season"] == payload["season"]
+            else:
+                assert day["season"]
             assert all(set(row) == standings_keys for row in day["standings"])
             for table in day["tables"]:
                 # F2-06: place, wins, losses, games and complete; no saldo.
