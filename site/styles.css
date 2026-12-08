@@ -1047,7 +1047,7 @@ select:focus-visible {
   text-underline-offset: 3px;
 }
 
-.player-result-record.result-link::after {
+.result-link::after {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -1070,6 +1070,16 @@ select:focus-visible {
 
 .profile-form-item.result-link {
   text-decoration: none;
+}
+
+/* The whole chip is the tap target already. */
+.profile-form-item.result-link::after {
+  content: none;
+}
+
+/* A table title on Speeldagen keeps its heading look. */
+.table-card h3 .result-link {
+  font-weight: inherit;
 }
 
 .profile-form-item.result-link .player-result-record {

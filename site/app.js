@@ -86,9 +86,14 @@ function playerLabel(name, className = "player-name-label") {
 }
 
 // Link from a W-L result to that player's games of the playday on Scores.
-function scoresHref(season, date, player) {
-  const params = new URLSearchParams({ datum: date, speler: String(player || "").trim() });
+function scoresHref(season, date, player, tableNumber) {
+  const params = new URLSearchParams();
   if (season) params.set("seizoen", season);
+  if (date) params.set("datum", date);
+  if (tableNumber !== undefined && tableNumber !== null && tableNumber !== "") {
+    params.set("tafel", String(tableNumber));
+  }
+  if (player) params.set("speler", String(player).trim());
   return routeHash("scores", params);
 }
 
@@ -101,6 +106,20 @@ function resultLink(wins, losses, href, player, date, className = "player-result
     `${player}: ${wins} gewonnen, ${losses} verloren op ${date}. Bekijk de spellen`,
   );
   return link;
+}
+
+// A value (number, date) that opens the matching rows on another page.
+function valueLink(text, href, title, className = "") {
+  const link = element("a", text, `${className} result-link`.trim());
+  link.href = href;
+  link.title = title;
+  return link;
+}
+
+function linkCell(label, value, href, title, className = "") {
+  const node = cell(label, "", className);
+  node.replaceChildren(href ? valueLink(value, href, title) : document.createTextNode(String(value)));
+  return node;
 }
 
 function playerCell(label, value, className = "", icon = "") {
@@ -271,7 +290,7 @@ function labelTableRegions() {
 // script in index.html). On a first load the filters
 // arrive together with the data; empty placeholders keep their space so the
 // content below does not jump (layout shift).
-const filterFieldCount = { tussenstand: 2, speeldagen: 2, scores: 3, parenhistoriek: 1 };
+const filterFieldCount = { tussenstand: 2, speeldagen: 2, scores: 4, parenhistoriek: 1 };
 
 function reserveFilterSpace(route) {
   if (elements.controls.childElementCount) return;
@@ -343,6 +362,7 @@ function updateFilter(name, value, currentRoute, currentParams) {
   if (value) params.set(name, value);
   else params.delete(name);
   if (name === "seizoen") params.delete("datum");
+  if (name === "seizoen" || name === "datum") params.delete("tafel");
   const hash = routeHash(currentRoute, params);
   if (hash === window.location.hash) renderRoute();
   else window.location.hash = hash;
@@ -507,8 +527,10 @@ function standingsView(data, route, params) {
       "",
       medalEmojis[medal(index)] || (index === lastActiveIndex ? "🏮" : ""),
     ),
-    cell("Gewonnen", row.wins, "numeric"),
-    cell("Gespeeld", row.gamesPlayed, "numeric"),
+    linkCell("Gewonnen", row.wins, row.gamesPlayed > 0
+      ? scoresHref(currentSeason, validDate, row.player) : "", "Bekijk de spellen", "numeric"),
+    linkCell("Gespeeld", row.gamesPlayed, row.gamesPlayed > 0
+      ? scoresHref(currentSeason, validDate, row.player) : "", "Bekijk de spellen", "numeric"),
     cell("Voor", row.pointsFor, "numeric"),
     cell("Tegen", row.pointsAgainst, "numeric"),
     cell("Saldo", row.pointDiff, "numeric"),
@@ -566,7 +588,16 @@ function playdaysView(data, route, params) {
     card.append(title);
     for (const tableData of day.tables) {
       const tableCard = element("section", undefined, "table-card");
-      const tableTitle = element("h3", `Tafel ${tableData.table}`);
+      const tableTitle = element("h3");
+      if (showResults && tableData.standings.some(({ wins, losses }) => wins + losses > 0)) {
+        tableTitle.append(valueLink(
+          `Tafel ${tableData.table}`,
+          scoresHref(day.season || (data.season !== "all" ? data.season : ""), day.date, "", tableData.table),
+          "Bekijk de spellen van deze tafel",
+        ));
+      } else {
+        tableTitle.textContent = `Tafel ${tableData.table}`;
+      }
       tableCard.append(tableTitle);
       const names = element("ul", undefined, "player-list");
       const hasResults = tableData.standings.some(
@@ -649,10 +680,15 @@ function scoresView(data, route, params) {
   const playerQuery = params.get("speler") || "";
   const dates = [["", "Alle speeldagen"], ...data.playdays.map((day) => [day.date, day.date])];
   const validDate = dates.some(([value]) => value === selectedDate) ? selectedDate : "";
+  const tableNumbers = [...new Set(data.scores
+    .filter((score) => !validDate || score.date === validDate)
+    .map((score) => String(score.table)))]
+    .sort((left, right) => Number(left) - Number(right));
+  const selectedTable = tableNumbers.includes(params.get("tafel") || "") ? params.get("tafel") : "";
   const results = element("div");
   const playerFilter = searchControl("Filter op speler", playerQuery, "Typ een naam…", (value) => {
     replaceSearchFilter("speler", value, route, params);
-    results.replaceChildren(scoresTable(data, validDate, value));
+    results.replaceChildren(scoresTable(data, validDate, value, selectedTable));
   });
   elements.controls.replaceChildren(
     selectControl("Seizoen", "seizoen", seasonOptions(false), selectedSeason, (value) => {
@@ -665,9 +701,16 @@ function scoresView(data, route, params) {
       validDate,
       (value) => updateFilter("datum", value, route, params),
     ),
+    selectControl(
+      "Tafel",
+      "tafel",
+      [["", "Alle tafels"], ...tableNumbers.map((number) => [number, `Tafel ${number}`])],
+      selectedTable,
+      (value) => updateFilter("tafel", value, route, params),
+    ),
     playerFilter,
   );
-  results.append(scoresTable(data, validDate, playerQuery));
+  results.append(scoresTable(data, validDate, playerQuery, selectedTable));
   return results;
 }
 
@@ -679,18 +722,36 @@ function scorePlayers(score) {
   return `${score.team1Players}|${score.team2Players}`.split("|").map(scoreKey).filter(Boolean);
 }
 
-function scoresTable(data, selectedDate, playerQuery) {
+function teamKeys(team) {
+  return String(team || "").split("|").map(scoreKey).filter(Boolean);
+}
+
+// "Bruno + Gildon" (as in a link from Partners) shows the games those players
+// played together in one team. A full player name matches only that player,
+// so "An" does not also show Johan; other text matches partially.
+function scoreMatcher(data, playerQuery) {
   const query = playerQuery.trim().toLocaleLowerCase("nl");
-  // A full player name (as in a link from a W-L result) matches only that
-  // player, so "An" does not also show Johan; other text matches partially.
-  const exactName = Boolean(query) && data.scores.some(
-    (score) => scorePlayers(score).includes(scoreKey(query)),
-  );
+  if (!query) return () => true;
+  const known = new Set(data.scores.flatMap(scorePlayers));
+  const names = query.split("+").map(scoreKey).filter(Boolean);
+  if (names.length > 1 && names.every((name) => known.has(name))) {
+    return (score) => [score.team1Players, score.team2Players].some(
+      (team) => names.every((name) => teamKeys(team).includes(name)),
+    );
+  }
+  if (known.has(scoreKey(query))) {
+    return (score) => scorePlayers(score).includes(scoreKey(query));
+  }
+  return (score) => `${score.team1Players} ${score.team2Players}`
+    .toLocaleLowerCase("nl").includes(query);
+}
+
+function scoresTable(data, selectedDate, playerQuery, selectedTable = "") {
+  const matches = scoreMatcher(data, playerQuery);
   const rows = data.scores.filter((score) => (
     (!selectedDate || score.date === selectedDate)
-    && (!query || (exactName
-      ? scorePlayers(score).includes(scoreKey(query))
-      : `${score.team1Players} ${score.team2Players}`.toLocaleLowerCase("nl").includes(query)))
+    && (!selectedTable || String(score.table) === selectedTable)
+    && matches(score)
   ));
   if (!rows.length) return emptyState("Nog geen scores gevonden.");
   return table(
@@ -703,7 +764,12 @@ function scoresTable(data, selectedDate, playerQuery) {
       const team2Cell = cell("Team 2", "", !row.validScore ? "" : team2Won ? "score-winner" : "score-loser");
       team2Cell.replaceChildren(teamPlayersDisplay(row.team2Players, "player-name-link"));
       return [
-        cell("Datum", row.date),
+        linkCell(
+          "Datum",
+          row.date,
+          routeHash("speeldagen", new URLSearchParams({ seizoen: data.season, datum: row.date })),
+          "Bekijk de speeldag",
+        ),
         cell("Tafel", row.table, "numeric"),
         cell(
           "Spel",
@@ -970,14 +1036,23 @@ function recentFormSection(form, profile) {
   return section;
 }
 
-function partnersSection(partners) {
+function partnersSection(partners, profile) {
   if (!partners.length) return null;
+  const season = chosenSeason(new URLSearchParams(), false);
   const section = profileSection("Partners");
   section.append(table(
     ["Partner", "Samen", "Gewonnen", "Winst %"],
     partners.map((row) => [
       playerCell("Partner", row.partner),
-      cell("Samen", row.games, "numeric"),
+      linkCell(
+        "Samen",
+        row.games,
+        row.games > 0 && hasProfile(row.partner)
+          ? scoresHref(season, "", `${profile.name} + ${row.partner}`)
+          : "",
+        "Bekijk de spellen samen",
+        "numeric",
+      ),
       cell("Gewonnen", row.wins, "numeric"),
       cell("Winst %", winPercentage(row.wins, row.games), "numeric"),
     ]),
@@ -1038,7 +1113,7 @@ function playerProfileView(profile) {
   for (const section of [
     recentFormSection(Array.isArray(profile.recentForm) ? profile.recentForm : [], profile),
     rankingSection(Array.isArray(profile.rankingHistory) ? profile.rankingHistory : []),
-    partnersSection(Array.isArray(profile.partners) ? profile.partners : []),
+    partnersSection(Array.isArray(profile.partners) ? profile.partners : [], profile),
   ]) {
     if (section) wrapper.append(section);
   }
@@ -1046,16 +1121,44 @@ function playerProfileView(profile) {
     const seasonsSection = profileSection("Per seizoen");
     seasonsSection.append(table(
       ["Seizoen", "Plaats", "Gespeeld", "Gewonnen", "Verloren", "Winst %", "Saldo", "Aanwezig"],
-      profile.seasons.map((season) => [
-        cell("Seizoen", season.season),
-        cell("Plaats", rankLabel(season.rank, season.rankedPlayers), "numeric"),
-        cell("Gespeeld", season.gamesPlayed, "numeric"),
+      profile.seasons.map((season) => {
+        const withData = manifest.seasons.some(
+          (item) => item.season === season.season && hasSeasonData(item),
+        );
+        const standingsHref = withData
+          ? routeHash("tussenstand", new URLSearchParams({ seizoen: season.season }))
+          : "";
+        return [
+        linkCell("Seizoen", season.season, standingsHref, "Bekijk de tussenstand"),
+        linkCell(
+          "Plaats",
+          rankLabel(season.rank, season.rankedPlayers),
+          standingsHref && season.rank ? standingsHref : "",
+          "Bekijk de tussenstand",
+          "numeric",
+        ),
+        linkCell(
+          "Gespeeld",
+          season.gamesPlayed,
+          withData && season.gamesPlayed > 0 ? scoresHref(season.season, "", profile.name) : "",
+          "Bekijk de spellen",
+          "numeric",
+        ),
         cell("Gewonnen", season.wins, "numeric"),
         cell("Verloren", season.losses, "numeric"),
         cell("Winst %", winPercentage(season.wins, season.gamesPlayed), "numeric"),
         cell("Saldo", season.pointDiff, "numeric"),
-        cell("Aanwezig", season.playdaysAttended || 0, "numeric"),
-      ]),
+        linkCell(
+          "Aanwezig",
+          season.playdaysAttended || 0,
+          withData && season.playdaysAttended
+            ? routeHash("speeldagen", new URLSearchParams({ seizoen: season.season }))
+            : "",
+          "Bekijk de speeldagen",
+          "numeric",
+        ),
+      ];
+      }),
       "data-table",
       [],
       ["", "numeric", "numeric", "numeric", "numeric", "numeric", "numeric", "numeric"],
