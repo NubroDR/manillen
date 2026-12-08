@@ -85,6 +85,24 @@ function playerLabel(name, className = "player-name-label") {
   return link;
 }
 
+// Link from a W-L result to that player's games of the playday on Scores.
+function scoresHref(season, date, player) {
+  const params = new URLSearchParams({ datum: date, speler: String(player || "").trim() });
+  if (season) params.set("seizoen", season);
+  return routeHash("scores", params);
+}
+
+function resultLink(wins, losses, href, player, date, className = "player-result-record") {
+  const link = element("a", `${wins}-${losses}`, `${className} result-link`);
+  link.href = href;
+  link.title = "Bekijk de spellen";
+  link.setAttribute(
+    "aria-label",
+    `${player}: ${wins} gewonnen, ${losses} verloren op ${date}. Bekijk de spellen`,
+  );
+  return link;
+}
+
 function playerCell(label, value, className = "", icon = "") {
   const node = element("td", undefined, className);
   node.dataset.label = label;
@@ -592,9 +610,13 @@ function playdaysView(data, route, params) {
         if (place) placeLabel.setAttribute("aria-label", `Plaats ${place}`);
         row.append(placeLabel);
         row.append(playerLabel(player, "player-result-name"));
-        const result = element("strong", `${wins}-${losses}`, "player-result-record");
-        result.setAttribute("aria-label", `${wins} gewonnen, ${losses} verloren`);
-        row.append(result);
+        row.append(resultLink(
+          wins,
+          losses,
+          scoresHref(day.season || (data.season !== "all" ? data.season : ""), day.date, player),
+          player,
+          day.date,
+        ));
         names.append(row);
       }
       tableCard.append(names);
@@ -649,11 +671,26 @@ function scoresView(data, route, params) {
   return results;
 }
 
+function scoreKey(name) {
+  return String(name || "").trim().replace(/\*$/, "").trim().toLocaleLowerCase("nl");
+}
+
+function scorePlayers(score) {
+  return `${score.team1Players}|${score.team2Players}`.split("|").map(scoreKey).filter(Boolean);
+}
+
 function scoresTable(data, selectedDate, playerQuery) {
   const query = playerQuery.trim().toLocaleLowerCase("nl");
+  // A full player name (as in a link from a W-L result) matches only that
+  // player, so "An" does not also show Johan; other text matches partially.
+  const exactName = Boolean(query) && data.scores.some(
+    (score) => scorePlayers(score).includes(scoreKey(query)),
+  );
   const rows = data.scores.filter((score) => (
     (!selectedDate || score.date === selectedDate)
-    && (!query || `${score.team1Players} ${score.team2Players}`.toLocaleLowerCase("nl").includes(query))
+    && (!query || (exactName
+      ? scorePlayers(score).includes(scoreKey(query))
+      : `${score.team1Players} ${score.team2Players}`.toLocaleLowerCase("nl").includes(query)))
   ));
   if (!rows.length) return emptyState("Nog geen scores gevonden.");
   return table(
@@ -896,17 +933,31 @@ function rankingSection(history) {
   return section;
 }
 
-function recentFormSection(form) {
+function recentFormSection(form, profile) {
   if (!form.length) return null;
+  // The season of a date comes from the profile's own playday list.
+  const seasonByDate = new Map();
+  for (const season of Array.isArray(profile.seasons) ? profile.seasons : []) {
+    for (const playday of Array.isArray(season.playdays) ? season.playdays : []) {
+      seasonByDate.set(playday.date, season.season);
+    }
+  }
   const section = profileSection("Recente vorm");
   const list = element("ul", undefined, "profile-form-list");
   for (const day of form) {
-    const item = element("li", undefined, "profile-form-item");
+    const item = element("li");
+    // The whole chip opens this player's games of that playday on Scores.
+    const link = element("a", undefined, "profile-form-item result-link");
+    link.href = scoresHref(seasonByDate.get(day.date) || "", day.date, profile.name);
+    link.title = "Bekijk de spellen";
+    link.setAttribute(
+      "aria-label",
+      `${day.date}: ${day.wins} gewonnen, ${day.losses} verloren. Bekijk de spellen`,
+    );
     const date = element("time", day.date);
     date.dateTime = day.date;
-    const record = element("strong", `${day.wins}-${day.losses}`, "player-result-record");
-    record.setAttribute("aria-label", `${day.wins} gewonnen, ${day.losses} verloren`);
-    item.append(date, record);
+    link.append(date, element("strong", `${day.wins}-${day.losses}`, "player-result-record"));
+    item.append(link);
     list.append(item);
   }
   section.append(list, element(
@@ -985,7 +1036,7 @@ function playerProfileView(profile) {
   }
   if (awards) wrapper.append(awards);
   for (const section of [
-    recentFormSection(Array.isArray(profile.recentForm) ? profile.recentForm : []),
+    recentFormSection(Array.isArray(profile.recentForm) ? profile.recentForm : [], profile),
     rankingSection(Array.isArray(profile.rankingHistory) ? profile.rankingHistory : []),
     partnersSection(Array.isArray(profile.partners) ? profile.partners : []),
   ]) {
