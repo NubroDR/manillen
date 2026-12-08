@@ -1092,3 +1092,78 @@ select:focus-visible {
 .profile-form-item.result-link:focus-visible {
   border-color: var(--accent);
 }
+
+
+/* Phone only: the filters fold behind one button that lists the active
+   filters (see updateFilterToggle in app.js). */
+.filter-toggle {
+  display: none;
+}
+
+@media (max-width: 600px) {
+  .filter-toggle:not([hidden]) {
+    display: flex;
+    width: 100%;
+    min-height: 44px;
+    align-items: center;
+    gap: 8px;
+    margin-top: 14px;
+    padding: 9px 12px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    font-size: 0.9rem;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .filter-toggle:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  .filter-toggle-label {
+    flex: none;
+    font-weight: 700;
+  }
+
+  .filter-toggle-summary {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* A drawn chevron: arrow characters differ per phone font. */
+  .filter-toggle-icon {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    margin: 0 4px 4px;
+    border-right: 2px solid var(--muted);
+    border-bottom: 2px solid var(--muted);
+    transform: rotate(45deg);
+    transition: transform 0.15s ease;
+  }
+
+  .filter-toggle[aria-expanded="true"] .filter-toggle-icon {
+    margin: 4px 4px 0;
+    transform: rotate(-135deg);
+  }
+
+  .view-controls.is-collapsible:not(.is-open) {
+    display: none;
+  }
+
+  .view-controls.is-collapsible {
+    padding-top: 12px;
+  }
+
+  .filter-toggle:not([hidden]) + .view-controls.is-collapsible:not(.is-open) ~ #view-content {
+    margin-top: 14px;
+  }
+}

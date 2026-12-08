@@ -20,6 +20,8 @@ const elements = {
   themeIcon: document.querySelector("#theme-icon"),
   themeLabel: document.querySelector("#theme-label"),
   themeColor: document.querySelector('meta[name="theme-color"]'),
+  filterToggle: document.querySelector("#filter-toggle"),
+  filterSummary: document.querySelector("#filter-summary"),
 };
 
 const themeStorageKey = "manillen-theme";
@@ -266,8 +268,44 @@ function scheduleAmsterdamDateRefresh() {
 }
 scheduleAmsterdamDateRefresh();
 
+// On a phone (<= 600 px, CSS) the filters of these routes fold behind one
+// button that shows the active filters, so the results start higher up. Larger
+// screens always show the filters; the button is hidden there by CSS.
+const collapsibleFilterRoutes = new Set(["tussenstand", "speeldagen", "scores"]);
+let filtersOpen = false;
+let filterRoute = "";
+
+function filterSummaryText() {
+  const parts = [];
+  for (const control of elements.controls.querySelectorAll("select, input")) {
+    const value = control.value.trim();
+    if (!value) continue;
+    if (control.tagName === "SELECT") {
+      if (control.name === "seizoen") parts.push(value === "all" ? "Alle seizoenen" : value);
+      else parts.push(control.selectedOptions[0]?.textContent || value);
+    } else {
+      parts.push(value);
+    }
+  }
+  return parts.join(" · ");
+}
+
+function updateFilterToggle(route = routeFromHash().route) {
+  if (route !== filterRoute) {
+    filterRoute = route;
+    filtersOpen = false;
+  }
+  const collapsible = collapsibleFilterRoutes.has(route);
+  elements.filterToggle.hidden = !collapsible;
+  elements.controls.classList.toggle("is-collapsible", collapsible);
+  elements.controls.classList.toggle("is-open", collapsible && filtersOpen);
+  elements.filterToggle.setAttribute("aria-expanded", String(collapsible && filtersOpen));
+  elements.filterSummary.textContent = collapsible ? filterSummaryText() : "";
+}
+
 function setContent(node) {
   elements.content.replaceChildren(node);
+  updateFilterToggle();
   labelTableRegions();
   elements.content.setAttribute("aria-busy", "false");
 }
@@ -1221,6 +1259,7 @@ async function renderRoute() {
   closeNavigation();
   setLoading();
   reserveFilterSpace(routeKey);
+  updateFilterToggle(routeKey);
   try {
     if (!manifest) {
       throw new Error("Het snapshotmanifest is nog niet geladen.");
@@ -1334,6 +1373,13 @@ async function start() {
     console.error(error);
   }
 }
+
+elements.filterToggle.addEventListener("click", () => {
+  filtersOpen = !filtersOpen;
+  updateFilterToggle();
+});
+// Typing in a search filter does not re-render the page: keep the summary current.
+elements.controls.addEventListener("input", () => updateFilterToggle());
 
 elements.menu.addEventListener("click", () => {
   const open = elements.navigation.classList.toggle("is-open");

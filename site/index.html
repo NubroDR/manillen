@@ -71,6 +71,11 @@
               <h2 id="view-heading">Tussenstand</h2>
             </div>
           </div>
+          <button id="filter-toggle" class="filter-toggle" type="button" aria-expanded="false" aria-controls="view-controls" hidden>
+            <span class="filter-toggle-label">Filters</span>
+            <span id="filter-summary" class="filter-toggle-summary"></span>
+            <span class="filter-toggle-icon" aria-hidden="true"></span>
+          </button>
           <div id="view-controls" class="view-controls" role="group" aria-label="Filters"></div>
           <script>
             // Reserve room for the route's filters before the first paint, so the
@@ -82,6 +87,13 @@
               const path = window.location.hash.slice(1).split("?")[0].replace(/^\/+/, "");
               const route = known.includes(path.split("/")[0]) ? path.split("/")[0] : "tussenstand";
               const controls = document.getElementById("view-controls");
+              // On a phone the filters start folded behind one button (see
+              // collapsibleFilterRoutes in app.js); only that button takes room.
+              if (["tussenstand", "speeldagen", "scores"].includes(route)
+                && window.matchMedia("(max-width: 600px)").matches) {
+                document.getElementById("filter-toggle").hidden = false;
+                controls.classList.add("is-collapsible");
+              }
               for (let index = 0; index < (counts[route] || 0); index += 1) {
                 const field = document.createElement("div");
                 field.className = "filter-field filter-placeholder";
