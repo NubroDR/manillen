@@ -21,9 +21,9 @@
         // No storage (private mode): the light theme stays.
       }
     </script>
-    <link rel="stylesheet" href="./styles.css?v=6db034482cf587d0-34e6ab5b90d7">
-    <script type="module" src="./service-worker-cleanup.js?v=6db034482cf587d0-34e6ab5b90d7"></script>
-    <script type="module" src="./app.js?v=6db034482cf587d0-34e6ab5b90d7"></script>
+    <link rel="stylesheet" href="./styles.css?v=6db034482cf587d0-396edf8479e7">
+    <script type="module" src="./service-worker-cleanup.js?v=6db034482cf587d0-396edf8479e7"></script>
+    <script type="module" src="./app.js?v=6db034482cf587d0-396edf8479e7"></script>
   </head>
   <body>
     <div class="app-shell">
@@ -71,17 +71,29 @@
               <h2 id="view-heading">Tussenstand</h2>
             </div>
           </div>
+          <button id="filter-toggle" class="filter-toggle" type="button" aria-expanded="false" aria-controls="view-controls" hidden>
+            <span class="filter-toggle-label">Filters</span>
+            <span id="filter-summary" class="filter-toggle-summary"></span>
+            <span class="filter-toggle-icon" aria-hidden="true"></span>
+          </button>
           <div id="view-controls" class="view-controls" role="group" aria-label="Filters"></div>
           <script>
             // Reserve room for the route's filters before the first paint, so the
             // content does not jump when they arrive. Keep in sync with
             // filterFieldCount in app.js.
             (() => {
-              const counts = { tussenstand: 2, speeldagen: 2, scores: 3, parenhistoriek: 1 };
+              const counts = { tussenstand: 2, speeldagen: 2, scores: 4, parenhistoriek: 1 };
               const known = ["seizoenen", "hall-of-fame", "speler", ...Object.keys(counts)];
               const path = window.location.hash.slice(1).split("?")[0].replace(/^\/+/, "");
               const route = known.includes(path.split("/")[0]) ? path.split("/")[0] : "tussenstand";
               const controls = document.getElementById("view-controls");
+              // On a phone the filters start folded behind one button (see
+              // collapsibleFilterRoutes in app.js); only that button takes room.
+              if (["tussenstand", "speeldagen", "scores"].includes(route)
+                && window.matchMedia("(max-width: 600px)").matches) {
+                document.getElementById("filter-toggle").hidden = false;
+                controls.classList.add("is-collapsible");
+              }
               for (let index = 0; index < (counts[route] || 0); index += 1) {
                 const field = document.createElement("div");
                 field.className = "filter-field filter-placeholder";
