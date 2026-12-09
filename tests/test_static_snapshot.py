@@ -1070,5 +1070,9 @@ def test_speeldagen_shows_a_quiet_scorebladen_link_for_coming_playdays():
     assert "link.download = " in function
     assert "manifest.buildId" in function
     assert "const sheetLink = scoresheetLink(day);" in app.split("function playdaysView", 1)[1]
+    view = app.split("function playdaysView", 1)[1].split("\nfunction ", 1)[0]
+    # Coming playdays first under their own heading; no "results follow" note.
+    assert '"Komende speeldag"' in view and '"Gespeelde speeldagen"' in view
+    assert "W-L-resultaten verschijnen" not in app
     rule = styles.split(".scoresheet-link:visited {", 1)[1].split("}", 1)[0]
     assert "min-height: 44px" in rule and "color: var(--muted)" in rule

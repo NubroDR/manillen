@@ -510,6 +510,20 @@ select:focus-visible {
   background: var(--surface-muted);
 }
 
+/* Separates the coming playdays from the played ones on Speeldagen. */
+.playday-section-title {
+  margin: 22px 0 10px;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.playday-section-title:first-child {
+  margin-top: 0;
+}
+
 /* Scorebladen of a coming playday: findable, but not a call to action. */
 .scoresheet-row {
   margin: 0 0 -8px;

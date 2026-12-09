@@ -85,6 +85,33 @@ def test_scorebladen_for_more_than_four_tables(tmp_path, count):
     assert load_workbook(template).sheetnames == ["Tafel 1", "Tafel 2", "Tafel 3", "Tafel 4"]
 
 
+@pytest.mark.parametrize("count", [1, 2, 3, 4])
+def test_scorebladen_have_one_sheet_per_table(tmp_path, count):
+    """Fewer tables than the template: the extra template sheets are left out."""
+    template = tmp_path / "Scorebladen.xlsx"
+    shutil.copy(TEMPLATE, template)
+    history = _legacy_history(tmp_path, _tables(count))
+
+    output = fill_scorebladen_from_history(
+        play_date=DAY,
+        history_filename=str(history),
+        template_filename=str(template),
+        output_dir=str(tmp_path / "out"),
+    )
+
+    workbook = load_workbook(output)
+    assert workbook.sheetnames == [f"Tafel {n}" for n in range(1, count + 1)]
+    assert workbook.active.title == "Tafel 1"
+    assert [sheet.sheet_view.tabSelected for sheet in workbook.worksheets] == (
+        [True] + [False] * (count - 1)
+    )
+    for number in range(1, count + 1):
+        sheet = workbook[f"Tafel {number}"]
+        assert sheet["B10"].value == f"Speler{number}A"
+        assert sheet.print_area
+    assert load_workbook(template).sheetnames == ["Tafel 1", "Tafel 2", "Tafel 3", "Tafel 4"]
+
+
 def test_scorebladen_problems_are_reported_in_dutch(tmp_path):
     history = _legacy_history(tmp_path, _tables(2))
     with pytest.raises(ValueError, match="Er is geen indeling bewaard op 2026-12-25"):

@@ -616,7 +616,20 @@ function playdaysView(data, route, params) {
   const days = validDate
     ? data.playdays.filter((day) => day.date === validDate)
     : data.playdays;
-  for (const day of days) {
+  // Coming playdays (today included) come first, the nearest on top, under
+  // their own heading; the played ones follow, newest first.
+  const coming = days.filter((day) => !playdayHasPassed(day.date)).reverse();
+  const played = days.filter((day) => playdayHasPassed(day.date));
+  for (const day of [...coming, ...played]) {
+    if (coming.length && day === coming[0]) {
+      fragment.append(element(
+        "h3",
+        coming.length === 1 ? "Komende speeldag" : "Komende speeldagen",
+        "playday-section-title",
+      ));
+    } else if (coming.length && day === played[0]) {
+      fragment.append(element("h3", "Gespeelde speeldagen", "playday-section-title"));
+    }
     const showResults = playdayHasPassed(day.date);
     const card = element("section", undefined, "day-card");
     const title = element("h3");
@@ -670,14 +683,9 @@ function playdaysView(data, route, params) {
           names.append(row);
         }
         tableCard.append(names);
-        if (tableData.validPlayerCount !== false) {
-          tableCard.append(emptyState(
-            showResults
-              ? "Nog geen scores voor deze tafel."
-              : day.date === amsterdamDate()
-                ? "W-L-resultaten verschijnen na afloop van vandaag."
-                : "W-L-resultaten verschijnen na afloop van de speeldag.",
-          ));
+        // Before and on the playday no results are expected: no note.
+        if (showResults && tableData.validPlayerCount !== false) {
+          tableCard.append(emptyState("Nog geen scores voor deze tafel."));
         }
         card.append(tableCard);
         continue;

@@ -376,16 +376,18 @@ def fill_scorebladen(
     for table_number in range(2, table_count + 1):
         if f'Tafel {table_number}' not in wb.sheetnames:
             _add_table_sheet(wb, table_number)
-    template_tables = 0
-    while f'Tafel {template_tables + 1}' in wb.sheetnames:
-        template_tables += 1
+    # Only one sheet per table: template sheets beyond the table count go.
+    number = table_count + 1
+    while f'Tafel {number}' in wb.sheetnames:
+        del wb[f'Tafel {number}']
+        number += 1
+    wb.active = 0
+    for sheet in wb.worksheets:
+        sheet.sheet_view.tabSelected = sheet is wb.active
 
-    for table_index in range(max(template_tables, table_count)):
+    for table_index in range(table_count):
         ws = wb[f'Tafel {table_index + 1}']
         _clear_scoreblad_sheet(ws)
-
-        if table_index >= table_count:
-            continue
 
         group = pairings[table_index]
         if not isinstance(group, (list, tuple)) or len(group) != 4:
