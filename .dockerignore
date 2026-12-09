@@ -11,12 +11,10 @@ __pycache__
 .pytest_cache
 tests/
 requirements-dev.txt
-data/hall_of_fame_check.csv
 .mypy_cache
 .ruff_cache
 .ipynb_checkpoints
 .vscode
-legacy
 docs
 preview_data
 site
