@@ -4,7 +4,7 @@ import json
 import pytest
 
 import data_versions
-from data_paths import active_data_dir, assert_legacy_data_compatible
+from data_paths import active_data_dir
 from generate_static_snapshot import build_snapshot
 from migrate_ids import build_id_proposal, calculate_proposal_hash
 from stage_ids import stage_id_migration
@@ -111,8 +111,6 @@ def test_activation_backs_up_before_atomic_switch_and_snapshot_uses_active_versi
     assert active_data_dir(data_root) == data_root / "versions" / active["active_version"]
     assert active["previous_version"] == "legacy"
     assert set(active["files"]) == set(active["row_counts"])
-    with pytest.raises(RuntimeError, match="legacy name-based CSV schema"):
-        assert_legacy_data_compatible(data_root)
     assert (data_root / "pairings.csv").is_file()
     assert (data_root / "versions" / active["active_version"] / "pairings.csv").is_file()
 

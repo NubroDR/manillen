@@ -73,26 +73,6 @@ def validate_active_data(data_root=DATA_DIR):
         raise RuntimeError(f"De actieve gegevensversie is ongeldig: {error}") from error
 
 
-def assert_legacy_data_compatible(data_root=DATA_DIR):
-    """Stop legacy-only readers from silently using stale root CSVs after activation."""
-    data_root = Path(data_root).resolve()
-    manifest_path = data_root / ACTIVE_VERSION_MANIFEST
-    if not manifest_path.exists():
-        return
-    if manifest_path.is_symlink():
-        raise RuntimeError("Cannot verify active data through a symlinked manifest.")
-    try:
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as error:
-        raise RuntimeError("Cannot verify active data version for this application.") from error
-    if not isinstance(manifest, dict) or manifest.get("active_version") != "legacy":
-        raise RuntimeError(
-            "An ID-based data version is active, but this application path still "
-            "uses the legacy name-based CSV schema. Refusing to read or write stale "
-            "datastore-root files."
-        )
-
-
 def data_path(filename, data_root=DATA_DIR):
     """Resolve a file to its active version or to the datastore root."""
     filename = os.fspath(filename)

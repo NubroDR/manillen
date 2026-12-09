@@ -125,7 +125,3 @@ def save_reserve_assignments(
     replace_csv_files({path: (headers, rows)})
     return str(path)
 
-
-def delete_reserve_assignments(play_date, assignments_filename=DEFAULT_ASSIGNMENTS_FILE):
-    """Delete all saved reserve assignments for one date."""
-    return save_reserve_assignments(play_date, {}, assignments_filename)

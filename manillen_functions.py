@@ -17,12 +17,11 @@ from manillen_core.playday_admin import (
     HISTORY_FIELDS,
     PlaydayExistsError,
     _iso_date as _playday_iso_date,
-    delete_playday,
     describe_existing_playday,
     playday_summary,
     save_playday,
 )
-from manillen_core.safe_write import DataWriteError, read_csv_rows, replace_csv_files
+from manillen_core.safe_write import read_csv_rows, replace_csv_files
 from manillen_core.table_allocation import (
     TABLE_SIZE,
     allocate_tables,
@@ -471,23 +470,6 @@ def update_pairs_in_csv(
         location=location,
         replace=replace,
     )
-
-
-def delete_pairings_by_date(play_date, csv_filename=str(DATA_DIR / 'pairings.csv'), history_filename=str(DATA_DIR / 'pairings_history.csv')):
-    """Delete a playday with its scores and reserve names; lower the partner counts.
-
-    Returns the removed tables as ``[date, table, players]`` rows, or an empty
-    list when there is no playday on that date. The removed rows are kept in a
-    recovery file (see ``manillen_core.playday_admin.delete_playday``).
-    """
-    try:
-        result = delete_playday(play_date, csv_filename, history_filename)
-    except DataWriteError:
-        return []
-    return [
-        [row.get('Date', ''), row.get('Table', ''), row.get('Players', '')]
-        for row in result['removed_tables']
-    ]
 
 
 def set_playday_location(play_date, location, history_filename=str(DATA_DIR / 'pairings_history.csv')):

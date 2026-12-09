@@ -23,12 +23,12 @@ from github_publish import (
 )
 from manillen_functions import (
     _load_pairings_history,
-    delete_pairings_by_date,
     fill_scorebladen_from_history,
     load_all_players,
     load_pair_counts,
     update_pairs_in_csv,
 )
+from manillen_core.playday_admin import delete_playday
 from manillen_core.safe_write import DataWriteError
 from manillen_core.reference_adapter import ReferenceAdapter
 from manillen_core.data_helpers import (
@@ -40,7 +40,6 @@ from manillen_core.data_helpers import (
 )
 from reserve_assignments import get_reserve_assignments, save_reserve_assignments
 from score_functions import compute_standings, load_scores, save_game_score
-from manillen_core.season_helpers import load_season_playdays
 from versioned_data import VERSIONED_SCHEMAS
 
 
@@ -121,9 +120,6 @@ def test_versioned_adapter_resolves_names_aliases_reserves_and_pool(tmp_path):
     assert adapter.player_name("plr_mnpqr") == "José"
     assert adapter.player_id("Reserve 2") == "RESERVE:2"
     assert adapter.player_name("RESERVE:2") == "Reserve 2"
-    assert adapter.player_tokens("An | Joseph | Reserve 1") == (
-        "plr_abcde | plr_mnpqr | RESERVE:1"
-    )
     assert adapter.player_names("plr_abcde | plr_mnpqr | RESERVE:1") == (
         "An | José | Reserve 1"
     )
@@ -169,13 +165,6 @@ def test_versioned_history_helpers_return_display_names(tmp_path):
     assert load_pairing_locations(history_path, adapter) == {
         "2026-10-10": "Gent",
     }
-    assert load_season_playdays(
-        history_path, "2026-2027", adapter
-    ) == [{
-        "Date": "2026-10-10",
-        "Location": "Gent",
-        "PlayersPresent": 4,
-    }]
 
 
 def test_legacy_adapter_preserves_name_based_behavior(tmp_path):
@@ -269,11 +258,7 @@ def test_versioned_pairing_updates_and_deletes_preserve_reference_ids(tmp_path):
         play_date="2026-10-11",
         location="Gent",
     )
-    delete_pairings_by_date(
-        "2026-10-11",
-        csv_filename=pairings_path,
-        history_filename=history_path,
-    )
+    delete_playday("2026-10-11", pairings_path, history_path)
 
     with pairings_path.open("r", encoding="utf-8", newline="") as file:
         pair_rows = list(csv.DictReader(file))

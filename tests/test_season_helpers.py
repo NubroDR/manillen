@@ -30,11 +30,9 @@ from manillen_core.season_helpers import (
     get_active_season,
     load_seasons,
     load_legacy_seasons,
-    load_season_playdays,
     migrate_pairing_history,
     next_season_values,
     reopen_season,
-    sort_season_rows_newest_first,
 )
 
 
@@ -189,20 +187,6 @@ def test_season_lifecycle_preview_values_close_and_reopen(tmp_path):
     ]
 
 
-def test_season_rows_are_sorted_newest_first():
-    rows = [
-        (9, "2024-2025"),
-        (11, "2026-2027"),
-        (10, "2025-2026"),
-    ]
-
-    assert sort_season_rows_newest_first(rows) == [
-        (11, "2026-2027"),
-        (10, "2025-2026"),
-        (9, "2024-2025"),
-    ]
-
-
 def test_reopen_works_when_there_is_no_active_successor(tmp_path):
     register = tmp_path / "seasons.csv"
     write_csv(register, ["Season", "SeasonNumber", "SeasonStartYear", "Status"], [
@@ -301,23 +285,6 @@ def test_hall_of_fame_sort_prioritizes_medals_then_fewer_red_lanterns(tmp_path):
 
     assert [row["Player"] for row in rows] == [
         "Gold", "Silver", "Bronze", "Lantern Low", "Lantern High",
-    ]
-
-
-def test_load_season_playdays_counts_present_players_per_date(tmp_path):
-    history = tmp_path / "pairings_history.csv"
-    write_csv(history, ["Date", "Table", "Players", "Season", "Location"], [
-        {"Date": "2026-05-16", "Table": 1, "Players": "An | Bruno | Cato | Dina", "Season": "2026-2027", "Location": "Brugge"},
-        {"Date": "2026-05-16", "Table": 2, "Players": "Evi | Fred | Gijs | Hana", "Season": "2026-2027", "Location": "Brugge"},
-        {"Date": "2026-02-14", "Table": 1, "Players": "An | Bruno | Cato | Dina", "Season": "2026-2027", "Location": ""},
-        {"Date": "2026-05-16", "Table": 3, "Players": "An | Bruno | Cato | Dina", "Season": "2025-2026", "Location": "Elsewhere"},
-    ])
-
-    playdays = load_season_playdays(history, "2026-2027")
-
-    assert playdays == [
-        {"Date": "2026-02-14", "Location": "", "PlayersPresent": 4},
-        {"Date": "2026-05-16", "Location": "Brugge", "PlayersPresent": 8},
     ]
 
 

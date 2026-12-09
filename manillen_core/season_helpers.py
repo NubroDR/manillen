@@ -130,11 +130,6 @@ def load_seasons(seasons_path):
     return sorted(seasons, key=lambda row: row["SeasonNumber"])
 
 
-def sort_season_rows_newest_first(rows):
-    """Sort season display rows by season number, newest first."""
-    return sorted(rows, key=lambda row: row[0], reverse=True)
-
-
 def get_active_season(seasons_path):
     active = [row for row in load_seasons(seasons_path) if row["Status"] == "actief"]
     if len(active) != 1:
@@ -295,19 +290,6 @@ def reopen_season(seasons_path, season_label):
     return removed
 
 
-def season_for_date(history_path):
-    return {row["Date"]: row["Season"] for row in load_pairing_records(history_path)}
-
-
-def scores_for_season(scores_path, history_path, season_label):
-    dates = {
-        row["Date"]
-        for row in load_pairing_records(history_path)
-        if row["Season"] == season_label
-    }
-    return [row for row in load_scores(scores_path) if row["Date"] in dates]
-
-
 def legacy_player_name(name, reference_adapter=None):
     """Return today's name for a player name from the legacy award files.
 
@@ -368,25 +350,6 @@ def load_legacy_seasons(seasons_path, playdays_path=None, reference_adapter=None
                 "Playdays": playdays_by_season.get((row.get("Season") or "").strip(), []),
             })
     return result
-
-
-def load_season_playdays(history_path, season_label, reference_adapter=None):
-    """Summarize current-tool-season dates and the attendees recorded per date."""
-    attendees_by_date = {}
-    locations_by_date = {}
-    for row in load_pairing_records(history_path, reference_adapter):
-        if row["Season"] == season_label:
-            attendees_by_date.setdefault(row["Date"], set()).update(row["Players"])
-            if row["Location"]:
-                locations_by_date.setdefault(row["Date"], row["Location"])
-    return [
-        {
-            "Date": play_date,
-            "Location": locations_by_date.get(play_date, ""),
-            "PlayersPresent": len(attendees),
-        }
-        for play_date, attendees in sorted(attendees_by_date.items())
-    ]
 
 
 def compute_legacy_hall_of_fame(seasons_path, pool_players, reference_adapter=None):

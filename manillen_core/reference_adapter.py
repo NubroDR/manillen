@@ -1,7 +1,6 @@
 """Resolve canonical IDs to display names at the writable app boundary."""
 
 import csv
-import re
 from pathlib import Path
 
 from data_paths import ACTIVE_VERSION_MANIFEST, DATA_DIR, active_data_dir, validate_active_data
@@ -198,10 +197,6 @@ class ReferenceAdapter:
     def active_players(self):
         """Return all active player names, including non-pool players."""
         return list(self._active_players)
-
-    def player_tokens(self, value):
-        """Translate a pipe-delimited display-name list to stored references."""
-        return " | ".join(self.player_id(token) for token in str(value).split("|"))
 
     def player_names(self, value):
         """Translate pipe-delimited stored references to display names."""
