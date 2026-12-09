@@ -7,7 +7,6 @@ applyTo:
   - "generate_static_snapshot.py"
   - "build_static_site.py"
   - "publish_mirror.py"
-  - "prepare_legacy_pages.py"
   - "github_publish.py"
   - "preview_data/**"
   - ".github/workflows/publish-mirror.yml"

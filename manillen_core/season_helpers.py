@@ -26,7 +26,6 @@ AWARD_FIELDS = ("Gold", "Silver", "Bronze", "RedLantern")
 MIN_GAMES_FOR_AWARD = 3
 LEGACY_SEASON_FILE = "seasons_history.csv"
 LEGACY_PLAYDAYS_FILE = "seasons_playdays_legacy.csv"
-HALL_OF_FAME_CHECK_FILE = "hall_of_fame_check.csv"
 
 
 class SeasonError(ValueError):
