@@ -950,3 +950,129 @@ def test_profile_view_has_positive_tone_and_safe_zero_game_rate():
     # F5-21: ranking chart is inline SVG with a table alternative.
     assert 'role: "img"' in app
     assert '"toon als tabel"' in app
+
+
+SCORESHEET_TEMPLATE = Path(__file__).resolve().parents[1] / "data" / "Scorebladen.xlsx"
+
+
+def add_open_playday(data_dir, play_date="2026-12-20"):
+    """A playday of the active season with a reserve and no scores yet."""
+    import shutil
+
+    shutil.copyfile(SCORESHEET_TEMPLATE, data_dir / "Scorebladen.xlsx")
+    with (data_dir / "pairings_history.csv").open("a", encoding="utf-8", newline="") as file:
+        csv.writer(file).writerow(
+            [play_date, "1", "An | Bruno | Zoë | Reserve 1", "2026-2027", "Gent"]
+        )
+    with (data_dir / "reserve_assignments.csv").open("a", encoding="utf-8", newline="") as file:
+        csv.writer(file).writerow([play_date, "Reserve 1", "Gilbert"])
+
+
+def test_snapshot_adds_scorebladen_only_for_playdays_without_scores(tmp_path):
+    from openpyxl import load_workbook
+
+    data_dir = tmp_path / "data"
+    make_snapshot_fixture(data_dir)
+    add_open_playday(data_dir)
+    before = tree_hash(data_dir)
+
+    first = generate_snapshot(data_dir, tmp_path / "one", generated_at="2026-01-01T00:00:00+00:00")
+    second = generate_snapshot(data_dir, tmp_path / "two", generated_at="2026-01-01T00:00:00+00:00")
+
+    sheet_path = "scoresheets/2026-12-20.xlsx"
+    content = (tmp_path / "one" / sheet_path).read_bytes()
+    # Equal data gives equal bytes and buildId, also for the publication check.
+    assert content == (tmp_path / "two" / sheet_path).read_bytes()
+    assert first["buildId"] == second["buildId"] == snapshot_build_id(data_dir)
+    files = read_json_tree(tmp_path / "one")
+    reference = {"file": sheet_path, "sha256": hashlib.sha256(content).hexdigest()}
+    for season_file in ("seasons/2026-2027.json", "seasons/all.json"):
+        sheets = {
+            day["date"]: day.get("scoresheet")
+            for day in files[season_file]["playdays"]
+        }
+        # A playday with scores, or of another season, gets none.
+        assert sheets.pop("2026-12-20") == reference
+        assert set(sheets.values()) == {None}
+    assert sorted(
+        path.relative_to(tmp_path / "one").as_posix()
+        for path in (tmp_path / "one").rglob("*.xlsx")
+    ) == [sheet_path]
+    sheet = load_workbook(io.BytesIO(content))["Tafel 1"]
+    assert sheet["A1"].value == "TAFEL 1"
+    assert [sheet[cell].value for cell in ("B10", "B19", "E10", "E19")] == [
+        "An", "Bruno", "Zoë", "Gilbert",
+    ]
+    # The datastore stays untouched: no Scorebladen folder, no changed file.
+    assert tree_hash(data_dir) == before
+    assert not (data_dir / "Scorebladen").exists()
+
+    # Without a template there are no scorebladen and publishing goes on.
+    (data_dir / "Scorebladen.xlsx").unlink()
+    _, without = build_snapshot(data_dir)
+    assert not any(path.endswith(".xlsx") for path in without)
+
+
+def test_scorebladen_travel_through_the_archive_to_the_site(tmp_path):
+    data_dir = tmp_path / "data"
+    make_snapshot_fixture(data_dir)
+    add_open_playday(data_dir)
+
+    manifest, archive_bytes = _snapshot_archive_bytes(data_dir)
+    with zipfile.ZipFile(io.BytesIO(archive_bytes)) as archive:
+        members = {name: archive.read(name) for name in archive.namelist()}
+    assert [name for name in members if not name.endswith(".json")] == [
+        "scoresheets/2026-12-20.xlsx"
+    ]
+    archive_path = tmp_path / SNAPSHOT_ARCHIVE
+    archive_path.write_bytes(archive_bytes)
+
+    output = tmp_path / "site"
+    assert build_site_from_archive(archive_path, output)["buildId"] == manifest["buildId"]
+    assert (output / "data" / "scoresheets" / "2026-12-20.xlsx").read_bytes() == (
+        members["scoresheets/2026-12-20.xlsx"]
+    )
+
+    def rebuilt(name, changes):
+        path = tmp_path / name
+        with zipfile.ZipFile(path, "w") as archive:
+            for member, content in {**members, **changes}.items():
+                if content is not None:
+                    archive.writestr(member, content)
+        return path
+
+    cases = {
+        # A changed sheet no longer matches the SHA-256 in its playday.
+        "changed.zip": ({"scoresheets/2026-12-20.xlsx": b"PK\x03\x04changed"}, "does not match"),
+        # A sheet no playday names.
+        "extra.zip": ({"scoresheets/2026-12-27.xlsx": members["scoresheets/2026-12-20.xlsx"]}, "does not match"),
+        # A playday names a sheet that is missing.
+        "missing.zip": ({"scoresheets/2026-12-20.xlsx": None}, "missing a scoresheet"),
+        # Only scorebladen under scoresheets/ with a date as name.
+        "other.zip": ({"scoresheets/report.xlsx": b"PK\x03\x04"}, "invalid file path"),
+        "csv.zip": ({"scoresheets/2026-12-20.csv": b"a,b"}, "invalid file path"),
+    }
+    for name, (changes, message) in cases.items():
+        target = tmp_path / f"site-{name}"
+        with pytest.raises(ValueError, match=message):
+            build_site_from_archive(rebuilt(name, changes), target)
+        assert not target.exists()
+
+
+def test_speeldagen_shows_a_quiet_scorebladen_link_for_coming_playdays():
+    root = Path(__file__).resolve().parents[1]
+    app = (root / "site" / "app.js").read_text(encoding="utf-8")
+    styles = (root / "site" / "styles.css").read_text(encoding="utf-8")
+
+    function = app.split("function scoresheetLink(day) {", 1)[1].split("\n}\n", 1)[0]
+    assert "if (playdayHasPassed(day.date)) return null;" in function
+    assert r"/^scoresheets\/\d{4}-\d{2}-\d{2}\.xlsx$/.test(file)" in function
+    assert "link.download = " in function
+    assert "manifest.buildId" in function
+    assert "const sheetLink = scoresheetLink(day);" in app.split("function playdaysView", 1)[1]
+    view = app.split("function playdaysView", 1)[1].split("\nfunction ", 1)[0]
+    # Coming playdays first under their own heading; no "results follow" note.
+    assert '"Komende speeldag"' in view and '"Gespeelde speeldagen"' in view
+    assert "W-L-resultaten verschijnen" not in app
+    rule = styles.split(".scoresheet-link:visited {", 1)[1].split("}", 1)[0]
+    assert "min-height: 44px" in rule and "color: var(--muted)" in rule

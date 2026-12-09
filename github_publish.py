@@ -11,7 +11,7 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 import zipfile
 
-from generate_static_snapshot import generate_snapshot
+from generate_static_snapshot import SCORESHEET_PATH, generate_snapshot
 
 
 class GitHubPublishError(RuntimeError):
@@ -80,7 +80,11 @@ def _request_json(request, allow_not_found=False):
 
 
 def _snapshot_archive_bytes(data_dir):
-    """Create a JSON-only archive without writing into the datastore."""
+    """Create the derived archive without writing into the datastore.
+
+    It holds the snapshot JSON and the scorebladen of playdays without scores
+    (``scoresheets/<date>.xlsx``); nothing else.
+    """
     with tempfile.TemporaryDirectory(prefix="manillen-publish-") as temporary:
         snapshot_dir = Path(temporary) / "snapshot"
         manifest = generate_snapshot(data_dir, snapshot_dir)
@@ -90,8 +94,12 @@ def _snapshot_archive_bytes(data_dir):
             mode="w",
             compression=zipfile.ZIP_DEFLATED,
         ) as archive:
-            for path in sorted(snapshot_dir.rglob("*.json")):
-                archive.write(path, path.relative_to(snapshot_dir).as_posix())
+            for path in sorted(snapshot_dir.rglob("*")):
+                relative = path.relative_to(snapshot_dir).as_posix()
+                if path.is_file() and (
+                    path.suffix == ".json" or SCORESHEET_PATH.fullmatch(relative)
+                ):
+                    archive.write(path, relative)
         return manifest, archive_buffer.getvalue()
 
 

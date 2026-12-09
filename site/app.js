@@ -616,7 +616,20 @@ function playdaysView(data, route, params) {
   const days = validDate
     ? data.playdays.filter((day) => day.date === validDate)
     : data.playdays;
-  for (const day of days) {
+  // Coming playdays (today included) come first, the nearest on top, under
+  // their own heading; the played ones follow, newest first.
+  const coming = days.filter((day) => !playdayHasPassed(day.date)).reverse();
+  const played = days.filter((day) => playdayHasPassed(day.date));
+  for (const day of [...coming, ...played]) {
+    if (coming.length && day === coming[0]) {
+      fragment.append(element(
+        "h3",
+        coming.length === 1 ? "Komende speeldag" : "Komende speeldagen",
+        "playday-section-title",
+      ));
+    } else if (coming.length && day === played[0]) {
+      fragment.append(element("h3", "Gespeelde speeldagen", "playday-section-title"));
+    }
     const showResults = playdayHasPassed(day.date);
     const card = element("section", undefined, "day-card");
     const title = element("h3");
@@ -670,14 +683,9 @@ function playdaysView(data, route, params) {
           names.append(row);
         }
         tableCard.append(names);
-        if (tableData.validPlayerCount !== false) {
-          tableCard.append(emptyState(
-            showResults
-              ? "Nog geen scores voor deze tafel."
-              : day.date === amsterdamDate()
-                ? "W-L-resultaten verschijnen na afloop van vandaag."
-                : "W-L-resultaten verschijnen na afloop van de speeldag.",
-          ));
+        // Before and on the playday no results are expected: no note.
+        if (showResults && tableData.validPlayerCount !== false) {
+          tableCard.append(emptyState("Nog geen scores voor deze tafel."));
         }
         card.append(tableCard);
         continue;
@@ -721,9 +729,49 @@ function playdaysView(data, route, params) {
       }
       card.append(tableCard);
     }
+    const sheetLink = scoresheetLink(day);
+    if (sheetLink) card.append(sheetLink);
     fragment.append(card);
   }
   return fragment;
+}
+
+const PRINTER_ICON_PATHS = [
+  "M7 9V3h10v6",
+  "M7 18H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2",
+  "M7 14h10v7H7z",
+];
+
+function printerIcon() {
+  const namespace = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(namespace, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  for (const value of PRINTER_ICON_PATHS) {
+    const path = document.createElementNS(namespace, "path");
+    path.setAttribute("d", value);
+    svg.append(path);
+  }
+  return svg;
+}
+
+// A quiet link to the Excel scorebladen of a playday that is still to come;
+// the beheer-app adds them when it publishes a playday without scores.
+function scoresheetLink(day) {
+  const file = day.scoresheet && day.scoresheet.file;
+  if (typeof file !== "string" || !/^scoresheets\/\d{4}-\d{2}-\d{2}\.xlsx$/.test(file)) {
+    return null;
+  }
+  if (playdayHasPassed(day.date)) return null;
+  const row = element("p", undefined, "scoresheet-row");
+  const link = element("a", undefined, "scoresheet-link");
+  link.href = `./data/${file}?v=${encodeURIComponent(manifest.buildId)}`;
+  link.download = `scorebladen${day.date.replaceAll("-", "")}.xlsx`;
+  link.title = "Scorebladen van deze speeldag downloaden om af te drukken";
+  link.append(printerIcon(), document.createTextNode("Scorebladen (Excel)"));
+  row.append(link);
+  return row;
 }
 
 function scoresView(data, route, params) {
