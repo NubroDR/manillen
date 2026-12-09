@@ -1,6 +1,6 @@
 # Implementatieplan v3: snelle statische mirror, Speeldagen, ID's en spelersprofielen
 
-**Status (2026-12-02):** Fasen 0–7 afgerond en live. De publieke site is statisch (sinds de cutover), de NAS draait op een ID-versie, de beheer-app heeft Vandaag/Speeldag/Scorebladen/Scores invoeren/Beheer inclusief spelers- en locatiebeheer, profiel-URL's gebruiken de naam. Open: Fase 8 (review tafelverdeling, helemaal op het einde). De voortgangsnotities hieronder zijn historisch; de laatste stand staat onderaan de notitie *Volgende concrete stap*.
+**Status (2026-12-09):** Alle fasen (0–8) afgerond en live; gearchiveerd. Fasen 0–7 sinds 2026-12-02, Fase 8 (tafelverdeling) gemerged in `main` (`7ad437f`). De publieke site is statisch (sinds de cutover), de NAS draait op een ID-versie, de beheer-app heeft Vandaag/Speeldag/Scorebladen/Scores invoeren/Beheer inclusief spelers- en locatiebeheer, profiel-URL's gebruiken de naam. De voortgangsnotities hieronder zijn historisch; de laatste stand staat onderaan de notitie *Volgende concrete stap*.
 **Scope:** publieke read-only mirror (herbouw als statische site), gedeelde berekeningen, centrale referentiedata, Speeldagen-rangschikking, spelersprofielen en mobile-first ontwerp.  
 **Belangrijke randvoorwaarde:** bestaande gebruikersdata in `data/` blijft onaangeroerd totdat een migratie expliciet is goedgekeurd, geback-upt en geverifieerd.
 

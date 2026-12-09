@@ -1,6 +1,6 @@
 """Read-only diagnosis of a Manillen datastore.
 
-Reports traces of the problems found in the review (plans/REVIEW_BEVINDINGEN.md)
+Reports traces of the problems found in the review (plans/archief/REVIEW_BEVINDINGEN.md)
 without changing any file. Every file is opened for reading only; nothing is
 written, renamed, or created.
 

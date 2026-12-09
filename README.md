@@ -11,7 +11,7 @@ De repository bevat twee delen:
 
 De beheer-app publiceert alleen afgeleide JSON naar de publieke site. De vroegere Shinylive-app (`mirror_app/`) is in Fase 6 verwijderd; de publieke momentopname die ze gebruikte staat nu in `preview_data/`. Wijzigingen aan de publieke site gaan eerst naar de aparte preview <https://nubrodr.github.io/manillen-preview/>.
 
-Sinds 2026-12-02 draait de NAS op een ID-versie van de gegevens (stabiele PlayerID's en LocationID's) en beheert de beheer-app spelers en locaties zelf (7D). Profiel-URL's op de publieke site gebruiken de naam. Nog open: Fase 8, een review van de tafelverdeling. Zie [het implementatieplan](./plans/IMPLEMENTATIEPLAN_PROFIELEN_IDS_MOBIEL_v3.md) en [het testplan](./plans/TESTPLAN_ACCEPTATIE_v3.md).
+Sinds 2026-12-02 draait de NAS op een ID-versie van de gegevens (stabiele PlayerID's en LocationID's) en beheert de beheer-app spelers en locaties zelf (7D). Profiel-URL's op de publieke site gebruiken de naam. Ook Fase 8 (tafelverdeling via lokaal zoeken) en de review-opvolging (R-01 – R-31) zijn afgerond. De afgewerkte plannen staan in [`plans/archief/`](./plans/archief/), onder meer [het implementatieplan](./plans/archief/IMPLEMENTATIEPLAN_PROFIELEN_IDS_MOBIEL_v3.md) en [het testplan](./plans/archief/TESTPLAN_ACCEPTATIE_v3.md).
 
 ## LLM-context en wijzigingsbasis
 
@@ -274,7 +274,7 @@ Beperk de toegang tot het lokale netwerk of gebruik Tailscale om de NAS-app priv
 
 ### Gegevens controleren
 
-`diagnose_data.py` leest de datastore en meldt sporen van de fouten uit de review (`plans/REVIEW_BEVINDINGEN.md`): de geldigheid van de actieve versie, dubbele tafels op een datum, scores of reservenamen zonder speeldag, opvallende reservenamen op de laatste tien speeldagen, namen die alleen in accenten verschillen, onveilige namen, legacyprijsnamen zonder speler of alias, afgesloten seizoenen uit de tool, en spellen zonder 101 punten. Het script wijzigt niets en werkt ook als de actieve versie ongeldig is. In de container op de NAS:
+`diagnose_data.py` leest de datastore en meldt sporen van de fouten uit de review (`plans/archief/REVIEW_BEVINDINGEN.md`): de geldigheid van de actieve versie, dubbele tafels op een datum, scores of reservenamen zonder speeldag, opvallende reservenamen op de laatste tien speeldagen, namen die alleen in accenten verschillen, onveilige namen, legacyprijsnamen zonder speler of alias, afgesloten seizoenen uit de tool, en spellen zonder 101 punten. Het script wijzigt niets en werkt ook als de actieve versie ongeldig is. In de container op de NAS:
 
 ```sh
 docker exec manillen python diagnose_data.py
