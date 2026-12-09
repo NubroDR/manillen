@@ -3,13 +3,14 @@
 import argparse
 import hashlib
 import json
+import re
 import shutil
 import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
 
 from data_paths import DATA_DIR
-from generate_static_snapshot import generate_snapshot
+from generate_static_snapshot import SCORESHEET_PATH, generate_snapshot
 
 
 ROOT = Path(__file__).resolve().parent
@@ -30,12 +31,21 @@ MANIFEST_FIELDS = {
 }
 
 
+MAX_SCORESHEET_BYTES = 1_000_000
+
+
 def _reject_json_constant(value):
     raise ValueError(f"Invalid JSON number: {value}")
 
 
+def _is_scoresheet_path(relative):
+    return isinstance(relative, str) and SCORESHEET_PATH.fullmatch(relative) is not None
+
+
 def _valid_snapshot_path(relative):
     path = PurePosixPath(relative)
+    if path.as_posix() == relative and _is_scoresheet_path(relative):
+        return True
     return (
         path.as_posix() == relative
         and path.suffix == ".json"
@@ -105,7 +115,50 @@ def _read_snapshot(snapshot_dir):
         raise ValueError("Snapshot buildId does not match its JSON contents.")
     if len(paths) != len(files) + 1:
         raise ValueError("Snapshot contains duplicate or unexpected JSON files.")
+    paths.update(_read_scoresheets(snapshot_dir, files))
     return manifest, paths
+
+
+def _scoresheet_references(files):
+    """``{file: sha256}`` of the scorebladen the season files point to."""
+    references = {}
+    for relative, value in files.items():
+        if not relative.startswith("seasons/") or not isinstance(value, dict):
+            continue
+        for day in value.get("playdays") or []:
+            sheet = day.get("scoresheet") if isinstance(day, dict) else None
+            if sheet is None:
+                continue
+            if (
+                not isinstance(sheet, dict)
+                or set(sheet) != {"file", "sha256"}
+                or not _is_scoresheet_path(sheet["file"])
+                or not re.fullmatch(r"[0-9a-f]{64}", str(sheet["sha256"]))
+                or references.setdefault(sheet["file"], sheet["sha256"]) != sheet["sha256"]
+            ):
+                raise ValueError("Snapshot contains an invalid scoresheet reference.")
+    return references
+
+
+def _read_scoresheets(snapshot_dir, files):
+    """Only scorebladen that a playday names, with the SHA-256 it gives."""
+    references = _scoresheet_references(files)
+    sheets = {}
+    for path in sorted(snapshot_dir.rglob("*.xlsx")):
+        relative = path.relative_to(snapshot_dir).as_posix()
+        if path.is_symlink() or not _is_scoresheet_path(relative):
+            raise ValueError(f"Snapshot contains an unexpected path: {relative}")
+        content = path.read_bytes()
+        if (
+            len(content) > MAX_SCORESHEET_BYTES
+            or not content.startswith(b"PK\x03\x04")
+            or hashlib.sha256(content).hexdigest() != references.get(relative)
+        ):
+            raise ValueError(f"Snapshot scoresheet does not match its playday: {relative}")
+        sheets[relative] = path
+    if set(references) != set(sheets):
+        raise ValueError("Snapshot is missing a scoresheet that a playday names.")
+    return sheets
 
 
 def _copy_site_assets(output_dir, build_id):
@@ -155,8 +208,13 @@ def build_site(data_dir, output_dir, generated_at=None):
 def build_site_from_snapshot(snapshot_dir, output_dir):
     snapshot_dir = Path(snapshot_dir)
     manifest, files = _read_snapshot(snapshot_dir)
-    if any(path.suffix != ".json" for path in snapshot_dir.rglob("*") if path.is_file()):
-        raise ValueError("Snapshot may contain JSON files only.")
+    if any(
+        path.suffix != ".json"
+        and not _is_scoresheet_path(path.relative_to(snapshot_dir).as_posix())
+        for path in snapshot_dir.rglob("*")
+        if path.is_file()
+    ):
+        raise ValueError("Snapshot may contain JSON files and scorebladen only.")
 
     output_dir = Path(output_dir)
     _require_empty_output(output_dir)

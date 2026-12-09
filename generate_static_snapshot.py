@@ -1,10 +1,21 @@
-"""Generate a versioned, derived JSON snapshot for the static public mirror."""
+"""Generate a versioned, derived JSON snapshot for the static public mirror.
+
+Besides JSON the snapshot holds one kind of file: the Excel scorebladen of
+playdays that have no scores yet (``scoresheets/<date>.xlsx``), so they can be
+printed from the public site. Their SHA-256 is in the playday's JSON, so the
+buildId covers them too.
+"""
 
 import argparse
+import contextlib
 import csv
 import hashlib
+import io
 import json
 import logging
+import re
+import tempfile
+import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
@@ -44,6 +55,80 @@ from manillen_core.season_helpers import (
 
 
 LOGGER = logging.getLogger(__name__)
+
+SCORESHEET_TEMPLATE = "Scorebladen.xlsx"
+SCORESHEET_DIR = "scoresheets"
+# The only non-JSON files a snapshot may hold (checked by build_static_site).
+SCORESHEET_PATH = re.compile(r"scoresheets/\d{4}-\d{2}-\d{2}\.xlsx")
+_ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_FIXED_ZIP_TIME = (1980, 1, 1, 0, 0, 0)
+_CORE_DATE = re.compile(
+    rb"(<dcterms:(created|modified)\b[^>]*>)[^<]*(</dcterms:\2>)"
+)
+
+
+def _normalized_workbook(content, play_date):
+    """Rewrite an .xlsx with fixed times, so equal sheets give equal bytes.
+
+    openpyxl stamps the save time in the zip entries and in
+    ``docProps/core.xml``; without this every publication check would see a
+    new buildId.
+    """
+    stamp = f"{play_date}T00:00:00Z".encode("ascii")
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(content)) as source, zipfile.ZipFile(
+        buffer, "w", compression=zipfile.ZIP_DEFLATED
+    ) as target:
+        for entry in source.infolist():
+            data = source.read(entry.filename)
+            if entry.filename == "docProps/core.xml":
+                data = _CORE_DATE.sub(
+                    lambda match: match.group(1) + stamp + match.group(3), data
+                )
+            info = zipfile.ZipInfo(entry.filename, date_time=_FIXED_ZIP_TIME)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            target.writestr(info, data)
+    return buffer.getvalue()
+
+
+def _scoresheets(data_dir, history_path, play_dates, assignments):
+    """The filled scorebladen of ``play_dates`` as ``{date: xlsx bytes}``.
+
+    Uses the same template and code as the Scorebladen tab, in a temporary
+    directory: nothing is written into the datastore. Without a template (or
+    openpyxl) there are no sheets; a playday whose sheets cannot be made is
+    skipped with a warning, so publishing goes on.
+    """
+    template = Path(data_dir) / SCORESHEET_TEMPLATE
+    play_dates = sorted(d for d in play_dates if _ISO_DATE.fullmatch(d))
+    if not play_dates or not template.is_file():
+        return {}
+    try:
+        from manillen_functions import fill_scorebladen_from_history
+    except ImportError as error:
+        LOGGER.warning("Scorebladen niet toegevoegd: %s", error)
+        return {}
+    sheets = {}
+    with tempfile.TemporaryDirectory(prefix="manillen-scoresheets-") as temporary:
+        for play_date in play_dates:
+            reserves = assignments.get(play_date, {})
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    path = fill_scorebladen_from_history(
+                        play_date=play_date,
+                        history_filename=str(history_path),
+                        template_filename=str(template),
+                        output_dir=temporary,
+                        reserve1=reserves.get("Reserve 1"),
+                        reserve2=reserves.get("Reserve 2"),
+                        reserve3=reserves.get("Reserve 3"),
+                    )
+            except (OSError, ValueError, KeyError) as error:
+                LOGGER.warning("Scorebladen van %s niet toegevoegd: %s", play_date, error)
+                continue
+            sheets[play_date] = _normalized_workbook(Path(path).read_bytes(), play_date)
+    return sheets
 
 
 def _season_key(season):
@@ -588,6 +673,29 @@ def build_snapshot(data_dir):
             files[f"players/{alias_slug}.json"] = files[f"players/{route}.json"]
 
     files["player-routes.json"] = profile_routes
+
+    # Scorebladen for the active season's playdays without any score yet, so
+    # they can be printed from the site before the playday.
+    scored_dates = {row["Date"] for row in all_scores}
+    open_dates = {
+        row["Date"]
+        for row in all_history
+        if row["Season"] == active_season and row["Date"] not in scored_dates
+    }
+    for play_date, content in _scoresheets(
+        data_dir, history_path, open_dates, assignments
+    ).items():
+        relative = f"{SCORESHEET_DIR}/{play_date}.xlsx"
+        files[relative] = content
+        reference = {
+            "file": relative,
+            "sha256": hashlib.sha256(content).hexdigest(),
+        }
+        for payload in (season_payloads.get(active_season), all_season_payload):
+            for day in payload["playdays"] if payload else ():
+                if day["date"] == play_date:
+                    day["scoresheet"] = dict(reference)
+
     for label, payload in season_payloads.items():
         files[f"seasons/{_season_key(label)}.json"] = payload
     files["seasons/all.json"] = all_season_payload
@@ -602,9 +710,12 @@ def build_snapshot(data_dir):
 
 
 def _build_id(files):
-    """Content hash of the snapshot files: equal data gives an equal id."""
+    """Content hash of the snapshot files: equal data gives an equal id.
+
+    Scorebladen (bytes) count through the SHA-256 in their playday's JSON.
+    """
     content = json.dumps(
-        files,
+        {path: value for path, value in files.items() if not isinstance(value, bytes)},
         ensure_ascii=False,
         sort_keys=True,
         separators=(",", ":"),
@@ -637,6 +748,9 @@ def generate_snapshot(data_dir, output_dir, generated_at=None):
     for relative_path, value in files.items():
         path = output_dir / relative_path
         path.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(value, bytes):
+            path.write_bytes(value)
+            continue
         path.write_text(
             json.dumps(
                 value,

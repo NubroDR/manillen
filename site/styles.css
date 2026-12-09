@@ -510,6 +510,48 @@ select:focus-visible {
   background: var(--surface-muted);
 }
 
+/* Scorebladen of a coming playday: findable, but not a call to action. */
+.scoresheet-row {
+  margin: 0 0 -8px;
+  text-align: right;
+}
+
+.scoresheet-link,
+.scoresheet-link:visited {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 4px;
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-decoration: underline dotted;
+  text-decoration-color: var(--muted);
+  text-underline-offset: 3px;
+}
+
+.scoresheet-link svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.scoresheet-link:hover,
+.scoresheet-link:focus-visible {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.scoresheet-link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
 .player-list {
   display: grid;
   gap: 8px;
@@ -770,7 +812,8 @@ select:focus-visible {
     padding: 14px;
   }
 
-  .day-card > h3 {
+  .day-card > h3,
+  .day-card > .scoresheet-row {
     grid-column: 1 / -1;
   }
 

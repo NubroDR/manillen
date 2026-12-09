@@ -3,17 +3,17 @@
 Manillen regelt de speeldagen van een familiecompetitie manillen: telkens vier spelers aan een tafel, die drie spellen twee tegen twee spelen. Het project heeft twee delen:
 
 - **Beheer-app** (`app.py`, Shiny for Python): draait in Docker op de NAS en is alleen bereikbaar via het lokale netwerk of Tailscale. De organisator maakt er de tafelindeling en de scorebladen, voert de scores in, beheert spelers, locaties en seizoenen, en publiceert.
-- **Publieke site** (`site/`, statische HTML en JavaScript): <https://nubrodr.github.io/manillen/> op GitHub Pages, met tussenstand, speeldagen, scores, parenhistoriek, seizoenen, Hall of Fame en spelersprofielen. De site leest alleen afgeleide JSON en schrijft nooit.
+- **Publieke site** (`site/`, statische HTML en JavaScript): <https://nubrodr.github.io/manillen/> op GitHub Pages, met tussenstand, speeldagen, scores, parenhistoriek, seizoenen, Hall of Fame en spelersprofielen. De site leest alleen afgeleide JSON (plus de Excel-scorebladen van komende speeldagen) en schrijft nooit.
 
 ```text
 beheer-app (NAS) ──leest en schrijft──▶ datastore /volume1/manillen_data (privé)
      │ Publiceren
      ▼
-static_snapshot.zip (alleen afgeleide JSON) ──GitHub API──▶ publish-mirror.yml ──▶ docs/
+static_snapshot.zip (afgeleide JSON + scorebladen) ──GitHub API──▶ publish-mirror.yml ──▶ docs/
      ──▶ deploy-pages.yml ──▶ GitHub Pages
 ```
 
-Alle berekeningen (klassementen, prijzen, profielen) gebeuren in Python, in `manillen_core/`, en worden gedeeld door de beheer-app en de snapshotgenerator. Gegevens van de NAS gaan alleen als afgeleide JSON naar GitHub; bron-CSV's, backups en rapporten met namen nooit.
+Alle berekeningen (klassementen, prijzen, profielen) gebeuren in Python, in `manillen_core/`, en worden gedeeld door de beheer-app en de snapshotgenerator. Gegevens van de NAS gaan alleen als afgeleide JSON naar GitHub, plus de scorebladen van speeldagen zonder scores; bron-CSV's, backups en rapporten met namen nooit.
 
 ## Werken aan dit project
 
@@ -46,7 +46,7 @@ Alle berekeningen (klassementen, prijzen, profielen) gebeuren in Python, in `man
 ├── data_paths.py               # datastore en actieve ID-versie
 ├── versioned_data.py           # schema's en validatie van een ID-versie
 ├── github_publish.py           # snapshot uploaden en de publicatieworkflow starten
-├── generate_static_snapshot.py # afgeleide JSON voor de publieke site
+├── generate_static_snapshot.py # afgeleide JSON (en scorebladen) voor de publieke site
 ├── build_static_site.py        # publieke site bouwen (JSON + site/)
 ├── publish_mirror.py           # idem, aangeroepen door publish-mirror.yml
 ├── diagnose_data.py            # gegevens controleren
@@ -121,6 +121,7 @@ De beheer-app is mobile-first en heeft vijf tabbladen. De pagina wordt per bezoe
 - Per reserveplaats is er een veld voor de naam van de speler die ze innam. In een ID-versie moet dat een geregistreerde speler zijn; anders verschijnt "… is geen geregistreerde speler. Voeg die eerst toe in Beheer > Spelers (actief, niet in de pool) en bewaar dan opnieuw." en wordt er niets bewaard. Is de naam die van een poolspeler, dan waarschuwt de app.
 - Wijken de velden af van wat bewaard is, dan staat er **Niet bewaard**. Reservenamen worden alleen hier bewaard, met **Bewaar reservenamen** of **Genereer scorebladen**, zodat namen nooit onder een verkeerde datum terechtkomen.
 - **Genereer scorebladen** maakt `Scorebladen/scorebladenJJJJMMDD.xlsx` in de datastore, met per tafel een blad met de drie spellen. Reserveplaatsen krijgen een afwijkende opmaak. Status en download horen altijd bij de gekozen speeldag.
+- Bij het publiceren maakt de app de scorebladen van elke speeldag van het actieve seizoen zonder scores opnieuw, met de bewaarde indeling en reservenamen, en zet ze op de publieke site (zie [Speeldagen](#paginas)). Bewaar dus eerst de reservenamen en publiceer daarna; verander je nog iets, publiceer dan opnieuw.
 - Het sjabloon `Scorebladen.xlsx` heeft de bladen "Tafel 1" tot "Tafel 4". Voor tafel 5 en verder kopieert de app het lege blad "Tafel 1" met zijn afdrukinstellingen; de titel (A1) krijgt het eigen tafelnummer en een themakleur die nog geen ander blad gebruikt. Het sjabloon zelf blijft ongewijzigd.
 
 ### Scores invoeren
@@ -217,7 +218,7 @@ Paren met een reserve tellen niet mee. Dezelfde spelers en geschiedenis geven al
 ### Pagina's
 
 - **Tussenstand** (startpagina): filters Seizoen en Speeldag. Zonder speeldag is het de seizoensstand, met medailles en 🏮 voor de rijen met `eligible: true` in de snapshot (dezelfde regel als de prijzen; een onderschrift zegt dat). Een speler buiten die regel houdt zijn plaats, maar krijgt geen emoji. De stand van één speeldag heeft geen medailles. De kolommen # en Speler blijven staan als je de cijfers horizontaal verschuift.
-- **Speeldagen**: per speeldag de tafels met hun spelers. Uitslagen verschijnen pas als de speeldag voorbij is in de tijdzone `Europe/Amsterdam`; de pagina ververst bij een datumwissel. Daarna staan de spelers per tafel gerangschikt volgens de tafelstand, met hun W-L. Dubbele spelrijen worden bij de tafel gemeld. Filters: seizoen (ook alle seizoenen) en speeldag, bijvoorbeeld `#/speeldagen?seizoen=…&datum=…`.
+- **Speeldagen**: per speeldag de tafels met hun spelers. Uitslagen verschijnen pas als de speeldag voorbij is in de tijdzone `Europe/Amsterdam`; de pagina ververst bij een datumwissel. Daarna staan de spelers per tafel gerangschikt volgens de tafelstand, met hun W-L. Dubbele spelrijen worden bij de tafel gemeld. Een speeldag van vandaag of later met gepubliceerde scorebladen krijgt onderaan een kleine grijze link **Scorebladen (Excel)** die het Excel-bestand downloadt om af te drukken. Filters: seizoen (ook alle seizoenen) en speeldag, bijvoorbeeld `#/speeldagen?seizoen=…&datum=…`.
 - **Scores**: alle spellen, met filters Seizoen, Speeldag, Tafel en Speler. Een volledige spelersnaam toont alleen die speler ("An" toont dus geen Johan); twee volledige namen met `+` ("Bruno + Zoë") tonen de spellen die ze samen in één team speelden; andere tekst zoekt op een deel van de naam. De tafelfilter vervalt bij een ander seizoen of een andere speeldag.
 - **Parenhistoriek**: hoe vaak twee spelers aan dezelfde tafel zaten, met een zoekveld.
 - **Seizoenen**: één rij per seizoen (nieuwste eerst) met de poolgrootte, de prijzen en een link naar de speeldagen.
@@ -243,7 +244,7 @@ Tussenstand en Scores tonen altijd één seizoen. Oude seizoenen zonder individu
 
 ### Gegevens en caching
 
-De site leest alleen de afgeleide JSON in `data/` van de gebouwde site:
+De site leest alleen de afgeleide bestanden in `data/` van de gebouwde site:
 
 | Bestand | Inhoud |
 |---|---|
@@ -252,8 +253,10 @@ De site leest alleen de afgeleide JSON in `data/` van de gebouwde site:
 | `players/<route>.json` | één spelersprofiel |
 | `player-routes.json` | naam- en aliasslugs met hun profielroute |
 | `players.json`, `pairings.json`, `hall-of-fame.json` | pool, parenhistoriek en Hall of Fame |
+| `scoresheets/<datum>.xlsx` | de scorebladen van een speeldag zonder scores, zoals de beheer-app ze maakt |
 
 - De `buildId` is een hash van de inhoud: dezelfde gegevens geven dezelfde `buildId`.
+- Scorebladen komen alleen in de snapshot voor speeldagen van het actieve seizoen zonder enige score, en alleen als `Scorebladen.xlsx` in de datastore staat. De speeldag in de seizoensbestanden noemt het bestand en zijn SHA-256 (`scoresheet: {file, sha256}`), zodat de `buildId` ook de scorebladen dekt. De generator zet vaste tijden in het Excel-bestand, zodat dezelfde gegevens dezelfde bytes geven. `build_static_site.py` aanvaardt alleen scorebladen onder `scoresheets/` met een datum als naam, die een speeldag noemt en die bij die SHA-256 passen. Lukt een scoreblad niet, dan wordt de publicatie gewoon gedaan zonder dat scoreblad (met een waarschuwing in het log).
 - `manifest.json` wordt opgehaald met `cache: "no-cache"`, zodat een nieuwe publicatie meteen zichtbaar is ondanks de cache van tien minuten van GitHub Pages. De andere bestanden dragen de `buildId` in hun URL. De CSS- en JavaScript-URL's dragen daarnaast een vingerafdruk van de site-bestanden, zodat ook een nieuwe vormgeving zonder nieuwe gegevens meteen zichtbaar is.
 - Profiel-URL's gebruiken de naam (`#/speler/bruno`, bestand `players/bruno.json`). Alleen als twee spelers dezelfde naam-slug hebben, krijgen beide een vast achtervoegsel uit hun PlayerID (`#/speler/jan-8m53x`). Slugs van schrijfwijzen en vroegere namen werken via `player-routes.json`. Elk profiel bestaat ook als `players/<PlayerID>.json`, zodat eerder gedeelde ID-links blijven werken; de site zet zo'n adres om naar de naam-URL. PlayerID's staan alleen in die bestandsnamen, nooit in getoonde namen of statistieken.
 - De seizoensbestanden bevatten ook `legacyPlaydays` (uit `seasons_playdays_legacy.csv`) en `playersPresent` per speeldag; de site toont die nog niet.
@@ -277,7 +280,7 @@ Tot 2026-12-02 was de publieke site een Shinylive-app met een service worker. Bi
 
 In de beheer-app publiceer je met **Opslaan en publiceren** (Scores invoeren), met **Publiceren** op Vandaag, of in Beheer > Publiceren.
 
-1. `github_publish.py` bouwt in een tijdelijke map de afgeleide JSON-snapshot, verpakt alleen die JSON-bestanden in `static_snapshot.zip` en uploadt dat ene bestand via de GitHub Contents API naar de repository.
+1. `github_publish.py` bouwt in een tijdelijke map de afgeleide snapshot, verpakt alleen de JSON-bestanden en de scorebladen in `static_snapshot.zip` en uploadt dat ene bestand via de GitHub Contents API naar de repository.
 2. Daarna start het `publish-mirror.yml` via `workflow_dispatch`. De beheer-app commit verder niets.
 3. `publish-mirror.yml` bouwt met `publish_mirror.py --snapshot-archive static_snapshot.zip` de site, vervangt `docs/` en commit die als "Update public Manillen mirror". Twee publicaties kort na elkaar lopen na elkaar (`concurrency: publish-mirror`); een wachtende run haalt bij zijn start de nieuwste upload op.
 4. `deploy-pages.yml` zet `docs/` op GitHub Pages: na een geslaagde run van `publish-mirror.yml`, na een push naar `main` die `docs/` wijzigt, of handmatig. De Pages-bron in de repository-instellingen is **GitHub Actions**.
