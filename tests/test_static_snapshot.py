@@ -614,6 +614,24 @@ def test_static_site_build_contains_only_derived_json_and_site_assets(tmp_path):
     assert tree_hash(data_dir) == before
 
 
+def test_player_profile_does_not_count_playdays_without_scores(tmp_path):
+    data_dir = tmp_path / "data"
+    make_snapshot_fixture(data_dir)
+    # An upcoming playday is already divided into tables but has no scores.
+    with (data_dir / "pairings_history.csv").open("a", encoding="utf-8", newline="") as handle:
+        handle.write("2026-12-16,1,An | Bruno | Etienne | Freddy,2026-2027,Gent\n")
+
+    generate_snapshot(data_dir, tmp_path / "snapshot")
+    profile = read_json_tree(tmp_path / "snapshot")["players/an.json"]
+
+    assert profile["playdaysAttended"] == 2
+    current = next(
+        season for season in profile["seasons"] if season["season"] == "2026-2027"
+    )
+    assert current["playdaysAttended"] == 1
+    assert [day["date"] for day in current["playdays"]] == ["2026-05-16"]
+
+
 def test_snapshot_generates_player_profile_files_and_allows_them_in_site_output(tmp_path):
     data_dir = tmp_path / "data"
     make_snapshot_fixture(data_dir)

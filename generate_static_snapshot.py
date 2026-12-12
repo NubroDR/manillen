@@ -180,8 +180,13 @@ def _player_profile(
             "playdays": {},
         })
 
+    # Only playdays with scores count as attended: a playday that is already
+    # divided into tables but not yet played must not raise the count.
+    played_dates = {row["Date"] for row in scores}
     for row in all_history:
         play_date = row["Date"]
+        if play_date not in played_dates:
+            continue
         date_assignments = assignments.get(play_date, {})
         players_present = {
             date_assignments.get(player, player)

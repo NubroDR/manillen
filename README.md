@@ -223,7 +223,7 @@ Paren met een reserve tellen niet mee. Dezelfde spelers en geschiedenis geven al
 - **Parenhistoriek**: hoe vaak twee spelers aan dezelfde tafel zaten, met een zoekveld.
 - **Seizoenen**: één rij per seizoen (nieuwste eerst) met de poolgrootte, de prijzen en een link naar de speeldagen.
 - **Hall of Fame**: de prijzen per speler over alle seizoenen.
-- **Spelersprofiel** (`#/speler/<naam>`): aantal speeldagen, W-L, winstpercentage ("niet beschikbaar" bij 0 spellen), saldo, 3-0-tafels, prijzen, resultaten en plaats per seizoen, rankingverloop (inline SVG met een tabel), recente vorm (laatste vijf speeldagen), partners en aanwezigheid per seizoen. Een profiel heeft geen filters en toont alle seizoenen met gegevens. Spellen als ingevulde reserve tellen niet mee in de eigen spelcijfers (wel in de aanwezigheid).
+- **Spelersprofiel** (`#/speler/<naam>`): aantal speeldagen, W-L, winstpercentage ("niet beschikbaar" bij 0 spellen), saldo, 3-0-tafels, prijzen, resultaten en plaats per seizoen, rankingverloop (inline SVG met een tabel), recente vorm (laatste vijf speeldagen), partners en aanwezigheid per seizoen. Een profiel heeft geen filters en toont alle seizoenen met gegevens. Spellen als ingevulde reserve tellen niet mee in de eigen spelcijfers (wel in de aanwezigheid). Speeldagen en aanwezigheid tellen alleen speeldagen met scores; een ingedeelde maar nog niet gespeelde speeldag telt niet mee.
 
 Tussenstand en Scores tonen altijd één seizoen. Oude seizoenen zonder individuele scores (`hasIndividualData: false`) staan grijs en niet kiesbaar in de seizoenfilters; een link naar zo'n seizoen valt terug op het actieve seizoen.
 
