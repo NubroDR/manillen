@@ -731,8 +731,41 @@ def _refresh_references():
 
 
 def _selectable_players():
-    """All active players for the Speeldag selector; the pool is preselected."""
-    return sorted(REFERENCE_ADAPTER.active_players(), key=str.casefold), players
+    """Pool players for the Speeldag selector, all preselected.
+
+    Active players outside the pool are reserves: they are offered in the
+    reserve fields of Scorebladen, not here.
+    """
+    return list(players), players
+
+
+def _reserve_candidates():
+    """Active players outside the pool: the choices of a reserve field."""
+    if not REFERENCE_ADAPTER:
+        return []
+    pool = {name.casefold() for name in players}
+    return sorted(
+        (name for name in REFERENCE_ADAPTER.active_players() if name.casefold() not in pool),
+        key=str.casefold,
+    )
+
+
+def _reserve_options():
+    """Selectize options for a reserve field: choose a reserve or type a name."""
+    return {
+        "placeholder": "Optioneel: kies of typ een naam...",
+        "create": True,
+        "plugins": {"clear_button": {"title": "Naam wissen"}},
+    }
+
+
+def _reserve_choices(current=""):
+    """Choices for a reserve field; a saved name outside the list stays shown."""
+    names = _reserve_candidates()
+    current = (current or "").strip()
+    if current and current not in names:
+        names = [current, *names]
+    return {"": "", **{name: name for name in names}}
 
 
 PLAYER_STATUS_LABELS = {
@@ -1273,6 +1306,17 @@ def server(input: Inputs, output: Outputs, session: Session):
             choices={"": "Kies een bestaande locatie of typ een nieuwe", **_location_choices()},
             selected=current_location,
         )
+        # Reserve fields keep what is typed, with the new list of reserves.
+        for slot_number in range(1, 4):
+            if f"reserve{slot_number}" not in input:
+                continue
+            with reactive.isolate():
+                current = input[f"reserve{slot_number}"]() or ""
+            ui.update_selectize(
+                f"reserve{slot_number}",
+                choices=_reserve_choices(current),
+                selected=current,
+            )
 
     @reactive.effect
     @reactive.event(input.add_player)
@@ -2113,7 +2157,12 @@ def server(input: Inputs, output: Outputs, session: Session):
         """Put the saved names (an alias becomes the player's name) in the fields."""
         saved = get_reserve_assignments(play_date, RESERVE_ASSIGNMENTS_FILE)
         for slot_number in range(1, reserve_count_for_date(play_date) + 1):
-            ui.update_text(f"reserve{slot_number}", value=saved.get(f"Reserve {slot_number}", ""))
+            name = saved.get(f"Reserve {slot_number}", "")
+            ui.update_selectize(
+                f"reserve{slot_number}",
+                choices=_reserve_choices(name),
+                selected=name,
+            )
 
     @reactive.effect
     @reactive.event(input.score_date)
@@ -2129,11 +2178,12 @@ def server(input: Inputs, output: Outputs, session: Session):
             return ui.HTML("")
         existing = get_reserve_assignments(play_date, RESERVE_ASSIGNMENTS_FILE)
         fields = [
-            ui.input_text(
+            ui.input_selectize(
                 f"reserve{slot_number}",
                 f"Reserve {slot_number} vervangen door",
-                value=existing.get(f"Reserve {slot_number}", ""),
-                placeholder="Optioneel",
+                _reserve_choices(existing.get(f"Reserve {slot_number}", "")),
+                selected=existing.get(f"Reserve {slot_number}", ""),
+                options=_reserve_options(),
             )
             for slot_number in range(1, count + 1)
         ]

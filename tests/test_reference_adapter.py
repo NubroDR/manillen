@@ -604,6 +604,8 @@ def test_app_starts_with_active_id_version_and_displays_names(tmp_path):
                 "print(json.dumps({"
                 "'active': str(app.ACTIVE_DATA_DIR), "
                 "'players': app.players, "
+                "'selectable': app._selectable_players()[0], "
+                "'reserves': app._reserve_candidates(), "
                 "'history': app._read_history(), "
                 "'locations': app._location_choices()"
                 "}, ensure_ascii=False))"
@@ -620,6 +622,10 @@ def test_app_starts_with_active_id_version_and_displays_names(tmp_path):
     assert state == {
         "active": str(version_dir),
         "players": ["An", "Bruno", "José"],
+        # Reserves (active, not in the pool) are not offered on Speeldag,
+        # only in the reserve fields of Scorebladen.
+        "selectable": ["An", "Bruno", "José"],
+        "reserves": ["Fred"],
         "history": {
             "2026-10-10": [
                 ["1", ["An", "Bruno", "José", "Fred"]],
