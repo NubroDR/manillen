@@ -110,7 +110,7 @@ De beheer-app is mobile-first en heeft vijf tabbladen. De pagina wordt per bezoe
 
 - De datum is verplicht: standaard vandaag in `Europe/Brussels`, met een Nederlandse kalender die op maandag begint. Een seizoen kiezen kan ook; standaard is dat het actieve seizoen.
 - De locatie kies je uit de actieve locaties, of je typt een nieuwe ("Nieuwe locatie: …"), die bij het bewaren automatisch wordt geregistreerd. Na het bewaren is het veld weer leeg.
-- Alle actieve spelers zijn kiesbaar; de pool is voorgeselecteerd. De teller zegt hoeveel reserves nodig zijn.
+- Alleen poolspelers zijn kiesbaar, en ze zijn allemaal voorgeselecteerd; reservespelers (actief, niet in de pool) staan hier niet, die kies je in **Scorebladen**. De teller zegt hoeveel reserves nodig zijn.
 - **Genereer indeling** toont de vijf beste verschillende indelingen (zie [Tafelindeling](#tafelindeling)). De keuzelijst zegt per indeling hoe vaak tafelgenoten al samen speelden ("niemand speelde al samen" of "max. 2× al samen").
 - **Bevestig en bewaar** vraagt een bevestiging. Bestaat er op die datum al een speeldag, dan zegt het venster dat ("Op 2026-12-10 bestaat al een speeldag (2 tafels, 0 spellen met scores).") en biedt het **Vervangen** alleen aan zolang die speeldag geen scores heeft.
 - Na het bewaren verschijnen knoppen naar **Scorebladen** en **Scores invoeren** voor die datum.
@@ -118,7 +118,7 @@ De beheer-app is mobile-first en heeft vijf tabbladen. De pagina wordt per bezoe
 
 ### Scorebladen
 
-- Per reserveplaats is er een veld voor de naam van de speler die ze innam. In een ID-versie moet dat een geregistreerde speler zijn; anders verschijnt "… is geen geregistreerde speler. Voeg die eerst toe in Beheer > Spelers (actief, niet in de pool) en bewaar dan opnieuw." en wordt er niets bewaard. Is de naam die van een poolspeler, dan waarschuwt de app.
+- Per reserveplaats is er een keuzelijst voor de speler die ze innam: de actieve spelers die niet in de pool zitten. Een andere naam typen kan ook ("Andere naam: …"). In een ID-versie moet dat een geregistreerde speler zijn; anders verschijnt "… is geen geregistreerde speler. Voeg die eerst toe in Beheer > Spelers (actief, niet in de pool) en bewaar dan opnieuw." en wordt er niets bewaard. Is de naam die van een poolspeler, dan waarschuwt de app.
 - Wijken de velden af van wat bewaard is, dan staat er **Niet bewaard**. Reservenamen worden alleen hier bewaard, met **Bewaar reservenamen** of **Genereer scorebladen**, zodat namen nooit onder een verkeerde datum terechtkomen.
 - **Genereer scorebladen** maakt `Scorebladen/scorebladenJJJJMMDD.xlsx` in de datastore, met per tafel een blad met de drie spellen, en niet meer bladen dan er tafels zijn. Reserveplaatsen krijgen een afwijkende opmaak. Status en download horen altijd bij de gekozen speeldag.
 - Bij het publiceren maakt de app de scorebladen van elke speeldag van het actieve seizoen zonder scores opnieuw, met de bewaarde indeling en reservenamen, en zet ze op de publieke site (zie [Speeldagen](#paginas)). Bewaar dus eerst de reservenamen en publiceer daarna; verander je nog iets, publiceer dan opnieuw.

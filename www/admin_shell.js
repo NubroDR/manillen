@@ -78,8 +78,9 @@
         const select = button.closest(".selectize-control")?.previousElementSibling;
         const render = select?.selectize?.settings?.render;
         if (render) {
+          const what = select.id?.startsWith("reserve") ? "Andere naam" : "Nieuwe locatie";
           render.option_create = (data, escape) => (
-            `<div class="create">Nieuwe locatie: <strong>${escape(data.input)}</strong></div>`
+            `<div class="create">${what}: <strong>${escape(data.input)}</strong></div>`
           );
         }
       });
