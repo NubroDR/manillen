@@ -112,6 +112,34 @@ def test_scorebladen_have_one_sheet_per_table(tmp_path, count):
     assert load_workbook(template).sheetnames == ["Tafel 1", "Tafel 2", "Tafel 3", "Tafel 4"]
 
 
+@pytest.mark.parametrize("count", [2, 5])
+def test_scorebladen_print_on_one_a4_over_the_full_width(tmp_path, count):
+    """Each table prints on one A4 portrait page, the four games over its width."""
+    template = tmp_path / "Scorebladen.xlsx"
+    shutil.copy(TEMPLATE, template)
+    history = _legacy_history(tmp_path, _tables(count))
+
+    output = fill_scorebladen_from_history(
+        play_date=DAY,
+        history_filename=str(history),
+        template_filename=str(template),
+        output_dir=str(tmp_path / "out"),
+    )
+
+    for sheet in load_workbook(output).worksheets:
+        # Up to the last name column W; the empty spacer column X is left out.
+        assert sheet.print_area == f"'{sheet.title}'!$A$1:$W$28"
+        assert sheet.page_setup.paperSize == 9
+        assert sheet.page_setup.orientation == "portrait"
+        assert sheet.sheet_properties.pageSetUpPr.fitToPage
+        assert sheet.page_setup.fitToWidth == 1
+        assert sheet.page_setup.fitToHeight == 1
+        assert sheet.print_options.horizontalCentered
+        assert sheet.page_margins.left == pytest.approx(1 / 2.54)
+        assert sheet.page_margins.right == pytest.approx(1 / 2.54)
+        assert 60 <= sheet.page_setup.scale <= 70
+
+
 def test_scorebladen_problems_are_reported_in_dutch(tmp_path):
     history = _legacy_history(tmp_path, _tables(2))
     with pytest.raises(ValueError, match="Er is geen indeling bewaard op 2026-12-25"):

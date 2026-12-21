@@ -8,6 +8,8 @@ from pathlib import Path
 
 from openpyxl import load_workbook
 from openpyxl.styles import Color, PatternFill
+from openpyxl.utils import range_boundaries
+from openpyxl.worksheet.properties import PageSetupProperties
 
 from data_paths import DATA_DIR
 from manillen_core.reference_adapter import ReferenceAdapter
@@ -142,6 +144,63 @@ SCOREBLAD_NAME_BLOCKS = [
     ('N10', 'N19', 'Q10', 'Q19'),
     ('T10', 'T19', 'W10', 'W19'),
 ]
+# Print layout of every table sheet: one A4 portrait page with the four games
+# side by side over the full width (the empty spacer column X is left out).
+SCOREBLAD_PRINT_AREA = 'A1:W28'
+SCOREBLAD_PAPER_A4 = 9
+SCOREBLAD_SIDE_MARGIN = 1 / 2.54  # inch (1 cm)
+SCOREBLAD_TOP_MARGIN = 1.5 / 2.54  # inch (1.5 cm)
+SCOREBLAD_HEADER_MARGIN = 0.3 / 2.54  # inch
+_A4_PORTRAIT_PT = (595.3, 841.9)
+_DEFAULT_COLUMN_WIDTH = 8.43
+_DEFAULT_ROW_HEIGHT = 15.0
+
+
+def _column_width(sheet, index):
+    for dimension in sheet.column_dimensions.values():
+        if dimension.min and dimension.max and dimension.min <= index <= dimension.max:
+            if dimension.width:
+                return dimension.width
+    return sheet.sheet_format.defaultColWidth or _DEFAULT_COLUMN_WIDTH
+
+
+def _print_scale(sheet, last_column, last_row, usable_width, usable_height):
+    """Scale (percent) at which the print area fills the page width.
+
+    Only a fallback for programs that ignore "fit to one page"; Excel and
+    LibreOffice compute the scale themselves.
+    """
+    # Calibri 11: about 7 px per character plus 5 px padding; 0.75 pt per px.
+    width = sum(int(_column_width(sheet, i) * 7 + 5) for i in range(1, last_column + 1)) * 0.75
+    height = sum(
+        sheet.row_dimensions[row].height or sheet.sheet_format.defaultRowHeight or _DEFAULT_ROW_HEIGHT
+        for row in range(1, last_row + 1)
+    )
+    return max(10, min(100, int(min(usable_width / width, usable_height / height) * 100)))
+
+
+def _apply_scoreblad_print_layout(sheet):
+    """Print ``sheet`` on one A4 portrait page, the four games over the full width."""
+    sheet.print_area = SCOREBLAD_PRINT_AREA
+    sheet.page_setup.paperSize = SCOREBLAD_PAPER_A4
+    sheet.page_setup.orientation = 'portrait'
+    sheet.page_setup.fitToWidth = 1
+    sheet.page_setup.fitToHeight = 1
+    sheet.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
+    margins = sheet.page_margins
+    margins.left = margins.right = SCOREBLAD_SIDE_MARGIN
+    margins.top = margins.bottom = SCOREBLAD_TOP_MARGIN
+    margins.header = margins.footer = SCOREBLAD_HEADER_MARGIN
+    sheet.print_options.horizontalCentered = True
+    page_width, page_height = _A4_PORTRAIT_PT
+    last_column, last_row = range_boundaries(SCOREBLAD_PRINT_AREA)[2:]
+    sheet.page_setup.scale = _print_scale(
+        sheet,
+        last_column,
+        last_row,
+        page_width - 2 * SCOREBLAD_SIDE_MARGIN * 72,
+        page_height - 2 * SCOREBLAD_TOP_MARGIN * 72,
+    )
 
 
 def _normalize_play_date(play_date):
@@ -388,6 +447,7 @@ def fill_scorebladen(
     for table_index in range(table_count):
         ws = wb[f'Tafel {table_index + 1}']
         _clear_scoreblad_sheet(ws)
+        _apply_scoreblad_print_layout(ws)
 
         group = pairings[table_index]
         if not isinstance(group, (list, tuple)) or len(group) != 4:

@@ -123,6 +123,7 @@ De beheer-app is mobile-first en heeft vijf tabbladen. De pagina wordt per bezoe
 - **Genereer scorebladen** maakt `Scorebladen/scorebladenJJJJMMDD.xlsx` in de datastore, met per tafel een blad met de drie spellen, en niet meer bladen dan er tafels zijn. Reserveplaatsen krijgen een afwijkende opmaak. Status en download horen altijd bij de gekozen speeldag.
 - Bij het publiceren maakt de app de scorebladen van elke speeldag van het actieve seizoen zonder scores opnieuw, met de bewaarde indeling en reservenamen, en zet ze op de publieke site (zie [Speeldagen](#paginas)). Bewaar dus eerst de reservenamen en publiceer daarna; verander je nog iets, publiceer dan opnieuw.
 - Het sjabloon `Scorebladen.xlsx` heeft de bladen "Tafel 1" tot "Tafel 4". Bladen van tafels die er die dag niet zijn, laat de app weg. Voor tafel 5 en verder kopieert de app het lege blad "Tafel 1" met zijn afdrukinstellingen; de titel (A1) krijgt het eigen tafelnummer en een themakleur die nog geen ander blad gebruikt. Het sjabloon zelf blijft ongewijzigd.
+- De app zet de afdrukinstellingen van elk tafelblad zelf, ongeacht het sjabloon: één A4 staand, afdrukbereik `A1:W28` (de vier spellen; de lege kolom X valt weg), marges 1 cm links en rechts en 1,5 cm boven en onder, horizontaal gecentreerd en passend op één pagina (de schaal, ±65%, is alleen een terugval voor programma's die dat negeren). Zo vullen de vier spellen de breedte van het A4, ook met een ouder sjabloon op de NAS.
 
 ### Scores invoeren
 
