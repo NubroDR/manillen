@@ -3,6 +3,7 @@ import csv
 import hashlib
 import io
 import json
+import re
 import subprocess
 import sys
 import zipfile
@@ -906,14 +907,18 @@ def test_frontend_uses_safe_text_rendering_and_mobile_accessible_controls():
     assert '<meta name="robots" content="noindex">' in index
     assert '<link rel="icon" href="./favicon.svg" type="image/svg+xml">' in index
     assert 'viewport-fit=cover' in index
-    assert all(f'data-route="{route}"' in index for route in (
-        "seizoenen",
-        "hall-of-fame",
+    routes = re.findall(r'data-route="([^"]+)"', index)
+    assert routes == [
         "tussenstand",
         "speeldagen",
         "scores",
         "parenhistoriek",
-    ))
+        "seizoenen",
+        "hall-of-fame",
+    ]
+    assert '<a class="brand" href="#/">' in index
+    # The start page is Speeldagen while a playday is still coming.
+    assert 'routeHash("speeldagen", params)' in app
     assert "innerHTML" not in app
     assert "textContent" in app
     assert "document.createElement" in app

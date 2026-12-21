@@ -1,10 +1,10 @@
 const routeLabels = {
-  seizoenen: "Seizoenen",
-  "hall-of-fame": "Hall of Fame",
   tussenstand: "Tussenstand",
   speeldagen: "Speeldagen",
   scores: "Scores",
   parenhistoriek: "Parenhistoriek",
+  seizoenen: "Seizoenen",
+  "hall-of-fame": "Hall of Fame",
   speler: "Speler",
 };
 
@@ -388,6 +388,30 @@ function routeFromHash() {
     player,
     params: new URLSearchParams(query),
   };
+}
+
+function isHomeHash() {
+  return !window.location.hash.slice(1).split("?", 1)[0].replace(/^\/+/, "");
+}
+
+// The start page: Speeldagen while the active season has a playday that is
+// still coming (today included), otherwise the Tussenstand.
+async function homeHash() {
+  const params = new URLSearchParams({ seizoen: manifest.activeSeason });
+  try {
+    const season = await loadSeason(manifest.activeSeason);
+    if ((season.playdays || []).some((day) => !playdayHasPassed(day.date))) {
+      return routeHash("speeldagen", params);
+    }
+  } catch (error) {
+    console.error(error);
+  }
+  return routeHash("tussenstand", params);
+}
+
+async function openHome() {
+  const hash = await homeHash();
+  if (isHomeHash()) window.history.replaceState(null, "", hash);
 }
 
 function routeHash(route, params) {
@@ -1434,13 +1458,7 @@ async function start() {
       playerRoutes = routes;
     }
     elements.build.textContent = ` · gegevensversie ${manifest.buildId}`;
-    if (!window.location.hash) {
-      window.history.replaceState(
-        null,
-        "",
-        routeHash("tussenstand", new URLSearchParams({ seizoen: manifest.activeSeason })),
-      );
-    }
+    if (isHomeHash()) await openHome();
     await renderRoute();
   } catch (error) {
     setError("De gegevens konden niet worden geladen. Probeer het later opnieuw.");
@@ -1489,7 +1507,9 @@ document.addEventListener("click", (event) => {
 // A new page (another route or player) starts at the top; a filter change on
 // the same page keeps the scroll position.
 let currentPagePath = window.location.hash.split("?", 1)[0];
-window.addEventListener("hashchange", () => {
+window.addEventListener("hashchange", async () => {
+  // The logo links to "#/": open the start page that fits today.
+  if (manifest && isHomeHash()) await openHome();
   const pagePath = window.location.hash.split("?", 1)[0];
   if (pagePath !== currentPagePath) window.scrollTo(0, 0);
   currentPagePath = pagePath;
