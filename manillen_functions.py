@@ -156,6 +156,31 @@ _DEFAULT_COLUMN_WIDTH = 8.43
 _DEFAULT_ROW_HEIGHT = 15.0
 
 
+# Minimum font sizes (pt) of the small texts, so they read well on paper; the
+# cells are wide and high enough for these sizes. Larger sizes are kept.
+SCOREBLAD_FONT_SIZES = {
+    'A1': 16,  # TAFEL n
+    **{cell: 14 for cell in ('A2', 'G2', 'M2', 'S2')},  # 'datum:'
+    **{cell: 14 for cell in SCOREBLAD_DATE_CELLS},
+    **{cell: 12 for cell in ('C3', 'D3', 'I3', 'J3', 'O3', 'P3', 'U3', 'V3')},  # 'Punten:'
+    **{f'{column}{row}': 12 for column in 'AGMS' for row in range(4, 29)},  # ronde 1-25
+}
+SCOREBLAD_DATE_ROW_HEIGHT = 20  # pt, room for the 14 pt date
+
+
+def _enlarge_scoreblad_fonts(sheet):
+    """Raise the small texts of ``sheet`` to ``SCOREBLAD_FONT_SIZES``."""
+    for coordinate, size in SCOREBLAD_FONT_SIZES.items():
+        cell = sheet[coordinate]
+        if (cell.font.sz or 0) < size:
+            font = copy(cell.font)
+            font.sz = size
+            cell.font = font
+    row = sheet.row_dimensions[2]
+    if (row.height or 0) < SCOREBLAD_DATE_ROW_HEIGHT:
+        row.height = SCOREBLAD_DATE_ROW_HEIGHT
+
+
 def _column_width(sheet, index):
     for dimension in sheet.column_dimensions.values():
         if dimension.min and dimension.max and dimension.min <= index <= dimension.max:
@@ -447,6 +472,7 @@ def fill_scorebladen(
     for table_index in range(table_count):
         ws = wb[f'Tafel {table_index + 1}']
         _clear_scoreblad_sheet(ws)
+        _enlarge_scoreblad_fonts(ws)
         _apply_scoreblad_print_layout(ws)
 
         group = pairings[table_index]

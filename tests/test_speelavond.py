@@ -138,6 +138,12 @@ def test_scorebladen_print_on_one_a4_over_the_full_width(tmp_path, count):
         assert sheet.page_margins.left == pytest.approx(1 / 2.54)
         assert sheet.page_margins.right == pytest.approx(1 / 2.54)
         assert 60 <= sheet.page_setup.scale <= 70
+        # The small texts are larger: title, dates, 'Punten:' and round numbers.
+        assert sheet["A1"].font.sz == 16
+        assert sheet["A2"].font.sz == sheet["C2"].font.sz == sheet["U2"].font.sz == 14
+        assert sheet["C3"].font.sz == sheet["V3"].font.sz == 12
+        assert sheet["A4"].font.sz == sheet["S28"].font.sz == 12
+        assert sheet["B10"].font.sz == 14
 
 
 def test_scorebladen_problems_are_reported_in_dutch(tmp_path):
