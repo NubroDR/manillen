@@ -1230,7 +1230,7 @@ function playerProfileView(profile) {
     ["Gespeeld", profile.gamesPlayed],
     ["Gewonnen", profile.wins],
     ["Verloren", profile.losses],
-    ["Winstpercentage", winPercentage(profile.wins, profile.gamesPlayed)],
+    ["Winst %", winPercentage(profile.wins, profile.gamesPlayed)],
     ["Saldo", profile.pointDiff],
     ["3-0-tafels", profile.perfectTables ?? 0],
   ];
