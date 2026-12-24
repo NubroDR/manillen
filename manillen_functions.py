@@ -1,4 +1,5 @@
 import csv
+import itertools as it
 import re
 import shutil
 from collections import defaultdict
@@ -506,14 +507,16 @@ def fill_scorebladen(
     return str(output_path)
 
 
-def make_groups_greedy(pool, group_size, csv_filename, max_configs=20, history_filename=None):
+def make_groups_greedy(pool, group_size, csv_filename, max_configs=20, history_filename=None,
+                       exclude_date=None):
     """Propose table divisions for ``pool`` (players plus reserve labels).
 
     Uses the local search in ``manillen_core.table_allocation`` on the partner
     counts in ``csv_filename``; with ``history_filename`` the reserve tables
     rotate fairly. Returns ``[(score, tables), ...]`` best first, where
     ``score`` is the highest number of earlier games together of any two
-    table-mates. (The name is kept for compatibility; the search is no longer
+    table-mates. The saved tables of ``exclude_date`` do not count: they are the
+    ones being replaced. (The name is kept for compatibility; the search is no longer
     greedy.)
     """
     if group_size != TABLE_SIZE:
@@ -524,9 +527,16 @@ def make_groups_greedy(pool, group_size, csv_filename, max_configs=20, history_f
     reserve_load = {}
     if history_filename:
         adapter = ReferenceAdapter.for_data_file(history_filename)
-        reserve_load = reserve_load_from_history(
-            load_pairing_records(history_filename, adapter)
-        )
+        records = load_pairing_records(history_filename, adapter)
+        if exclude_date:
+            for record in records:
+                if record["Date"] != exclude_date:
+                    continue
+                for pair in it.combinations(sorted(record["Players"]), 2):
+                    if pair_counts.get(pair):
+                        pair_counts[pair] -= 1
+            records = [record for record in records if record["Date"] != exclude_date]
+        reserve_load = reserve_load_from_history(records)
     results = allocate_tables(pool, pair_counts, reserve_load, max_configs=max_configs)
     return [(goal[0], [tuple(table) for table in tables]) for goal, tables in results]
 
@@ -539,6 +549,7 @@ def update_pairs_in_csv(
     season=DEFAULT_SEASON,
     location="",
     replace=False,
+    keep_reserve_names=False,
 ):
     """Save a playday: its tables and the raised partner counts, together.
 
@@ -557,6 +568,7 @@ def update_pairs_in_csv(
         season=season,
         location=location,
         replace=replace,
+        keep_reserve_names=keep_reserve_names,
     )
 
 

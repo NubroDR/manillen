@@ -14,7 +14,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 from manillen_core.reference_adapter import ReferenceAdapter
-from manillen_core.reference_helpers import is_reserve_reference
+from manillen_core.reference_helpers import is_reserve_reference, reserve_reference_token
 from manillen_core.safe_write import (
     DataWriteError,
     read_csv_rows,
@@ -97,6 +97,39 @@ def describe_existing_playday(summary):
         f"({tables} {'tafel' if tables == 1 else 'tafels'}, "
         f"{games} {'spel' if games == 1 else 'spellen'} met scores)."
     )
+
+
+def _slot_number(slot):
+    token = reserve_reference_token(slot)
+    return int(token.split(":", 1)[1]) if token else None
+
+
+def carry_over_reserves(assigned, config):
+    """Which reserves stay when a playday gets the new tables ``config``.
+
+    ``assigned`` maps a reserve slot to who takes it. A reserve who now plays
+    as a regular player leaves the list; the others keep their slot, or move
+    to a free one when their slot is gone. Returns ``(kept, dropped)``: the new
+    ``{slot number: reserve}`` and the reserves for whom no slot is left.
+    """
+    seats = [seat for table in config for seat in table]
+    regulars = {seat.casefold() for seat in seats if not is_reserve_reference(seat)}
+    slots = sorted(_slot_number(seat) for seat in seats if is_reserve_reference(seat))
+    waiting = sorted(
+        (number, who) for slot, who in assigned.items()
+        if (number := _slot_number(slot)) is not None and who and who.casefold() not in regulars
+    )
+    kept = {number: who for number, who in waiting if number in slots}
+    dropped = []
+    for number, who in waiting:
+        if number in slots:
+            continue
+        free = next((slot for slot in slots if slot not in kept), None)
+        if free is None:
+            dropped.append(who)
+        else:
+            kept[free] = who
+    return kept, dropped
 
 
 def _datastore_root(history_filename):
@@ -205,11 +238,14 @@ def save_playday(
     season=DEFAULT_SEASON,
     location="",
     replace=False,
+    keep_reserve_names=False,
 ):
     """Save a new playday: its tables and the raised partner counts, together.
 
     An existing playday on the same date is refused (PlaydayExistsError), or
-    replaced when ``replace`` is true and none of its games has a score.
+    replaced when ``replace`` is true and none of its games has a score. With
+    ``keep_reserve_names`` the reserve names of the replaced playday stay as far
+    as the new tables have room for them (``carry_over_reserves``).
     """
     iso = _iso_date(play_date)
     adapter = ReferenceAdapter.for_data_file(history_filename)
@@ -234,6 +270,20 @@ def save_playday(
         history_fields, history_rows = changes[history_path]
         extra = {path: change for path, change in changes.items()
                  if path not in (history_path, Path(pairs_filename))}
+        reserves_path = _sibling(history_filename, "reserve_assignments.csv")
+        if keep_reserve_names and reserves_path in extra:
+            fields, rows = extra[reserves_path]
+            column = "PlayerID" if "PlayerID" in fields else "Name"
+            kept, _ = carry_over_reserves(
+                {row["Slot"]: (row.get(column) or "").strip()
+                 for row in removed["reserve_assignments.csv"]},
+                tables,
+            )
+            rows = rows + [
+                {"Date": iso, "Slot": adapter.player_id(f"Reserve {number}"), column: who}
+                for number, who in kept.items()
+            ]
+            extra[reserves_path] = (fields, sorted(rows, key=lambda row: (row["Date"], row["Slot"])))
     else:
         history_fields, history_rows = read_csv_rows(history_filename)
         counts = _read_pair_counts(pairs_filename)

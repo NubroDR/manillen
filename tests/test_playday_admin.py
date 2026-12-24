@@ -9,12 +9,13 @@ from data_paths import validate_active_data
 from manillen_core import safe_write
 from manillen_core.playday_admin import (
     PlaydayExistsError,
+    carry_over_reserves,
     delete_playday,
     playday_summary,
     save_playday,
 )
 from manillen_core.safe_write import DataWriteError, replace_csv_files
-from manillen_functions import update_pairs_in_csv
+from manillen_functions import make_groups_greedy, update_pairs_in_csv
 from reserve_assignments import save_reserve_assignments
 from score_functions import save_game_scores
 from tests.test_reference_adapter import _activate_version
@@ -219,3 +220,69 @@ def test_save_playday_returns_a_summary(id_store):
     result = save_playday(FIRST, DAY, directory / "pairings.csv", directory / "pairings_history.csv")
 
     assert result == {"date": DAY, "tables": 1, "replaced": False, "recovery_file": None}
+
+
+def _reserve_rows(directory):
+    with (Path(directory) / "reserve_assignments.csv").open(encoding="utf-8", newline="") as file:
+        return [tuple(row.values()) for row in csv.DictReader(file) if row["Date"] == DAY]
+
+
+def test_changing_players_keeps_the_reserve_name_and_valid_data(id_store):
+    root, directory = id_store
+    _save(directory, SECOND, location="Gent")
+    save_reserve_assignments(DAY, {"Reserve 1": "Fred"}, directory / "reserve_assignments.csv")
+    before = _reserve_rows(directory)
+
+    _save(directory, [("Bruno", "An", "Reserve 1", "José")], location="Gent",
+          replace=True, keep_reserve_names=True)
+
+    validate_active_data(root)
+    assert before and _reserve_rows(directory) == before
+
+
+def test_a_reserve_who_joins_as_a_regular_player_is_no_longer_a_reserve(id_store):
+    root, directory = id_store
+    _save(directory, SECOND)
+    save_reserve_assignments(DAY, {"Reserve 1": "Fred"}, directory / "reserve_assignments.csv")
+
+    _save(directory, FIRST, replace=True, keep_reserve_names=True)
+
+    validate_active_data(root)
+    assert _reserve_rows(directory) == []
+
+
+def test_changing_players_keeps_reserve_names_in_the_legacy_store(legacy_store):
+    _, directory = legacy_store
+    _save(directory, SECOND)
+    save_reserve_assignments(DAY, {"Reserve 1": "Gust"}, directory / "reserve_assignments.csv")
+
+    _save(directory, [("Bruno", "An", "Reserve 1", "Fred")], replace=True, keep_reserve_names=True)
+
+    assert _reserve_rows(directory) == [(DAY, "Reserve 1", "Gust")]
+
+
+@pytest.mark.parametrize("assigned, seats, expected", [
+    ({"Reserve 1": "Fred", "Reserve 2": "Gust"}, ["Reserve 1"], ({1: "Fred"}, ["Gust"])),
+    ({"Reserve 2": "Gust"}, ["Reserve 1"], ({1: "Gust"}, [])),
+    ({"RESERVE:1": "Fred"}, ["Reserve 1", "Reserve 2"], ({1: "Fred"}, [])),
+    ({"Reserve 1": "An", "Reserve 2": "Gust"}, ["Reserve 1"], ({1: "Gust"}, [])),
+    ({"Reserve 1": "Fred"}, [], ({}, ["Fred"])),
+])
+def test_carry_over_reserves(assigned, seats, expected):
+    assert carry_over_reserves(assigned, [("An", "Bruno", "José", *seats)]) == expected
+
+
+def test_new_proposals_ignore_the_tables_that_are_being_replaced(id_store):
+    _, directory = id_store
+    _save(directory, FIRST)
+    _save(directory, FIRST, play_date="2026-10-24")
+    before = _snapshot(directory)
+
+    def score(**kwargs):
+        return make_groups_greedy(
+            ["An", "Bruno", "José", "Fred"], 4, str(directory / "pairings.csv"),
+            history_filename=str(directory / "pairings_history.csv"), **kwargs,
+        )[0][0]
+
+    assert (score(), score(exclude_date=DAY), score(exclude_date="2026-12-31")) == (2, 1, 2)
+    assert _snapshot(directory) == before

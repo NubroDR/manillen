@@ -113,6 +113,8 @@ De beheer-app is mobile-first en heeft vijf tabbladen. De pagina wordt per bezoe
 - Alleen poolspelers zijn kiesbaar, en ze zijn allemaal voorgeselecteerd; reservespelers (actief, niet in de pool) staan hier niet, die kies je in **Scorebladen**. De teller zegt hoeveel reserves nodig zijn.
 - **Genereer indeling** toont de vijf beste verschillende indelingen (zie [Tafelindeling](#tafelindeling)). De keuzelijst zegt per indeling hoe vaak tafelgenoten al samen speelden ("niemand speelde al samen" of "max. 2× al samen").
 - **Bevestig en bewaar** vraagt een bevestiging. Bestaat er op die datum al een speeldag, dan zegt het venster dat ("Op 2026-12-10 bestaat al een speeldag (2 tafels, 0 spellen met scores).") en biedt het **Vervangen** alleen aan zolang die speeldag geen scores heeft.
+- **Spelers wijzigen** van een bewaarde speeldag (iemand zegt af of komt erbij): **Spelers wijzigen** op Vandaag of **Spelers** in Beheer > Speeldagen opent dit tabblad met de spelers van die dag en de huidige indeling. Datum, locatie en seizoen blijven gelijk. Kiesbaar zijn de poolspelers en wie die dag al meespeelde. Na **Genereer indeling** en een bevestiging (wie weg is, wie erbij komt, hoeveel reserves nodig zijn) vervangt de nieuwe indeling de oude. Ingevulde reservenamen blijven staan zolang er een reserveplaats voor is, en al gemaakte scorebladen worden opnieuw gemaakt. De knop ontbreekt zodra er een score is.
+- Verander je de spelers na het genereren, dan vervallen de voorstellen en moet je opnieuw genereren.
 - Na het bewaren verschijnen knoppen naar **Scorebladen** en **Scores invoeren** voor die datum.
 - Vanaf 992 px breed staat het formulier links en de indeling rechts.
 
@@ -136,7 +138,7 @@ De beheer-app is mobile-first en heeft vijf tabbladen. De pagina wordt per bezoe
 ### Beheer
 
 - **Publiceren**: de [publicatiestatus](#publicatiestatus) met de knoppen **Publiceren** en **Opnieuw controleren**.
-- **Speeldagen**: lijst per seizoen met het aantal tafels en de scorestatus, en per speeldag de knoppen **Scores**, **Locatie** (locatie van alle tafels kiezen, wijzigen of wissen) en **Verwijder**.
+- **Speeldagen**: lijst per seizoen met het aantal tafels en de scorestatus, en per speeldag de knoppen **Scores**, **Spelers** (zolang er geen scores zijn, zie [Speeldag](#speeldag)), **Locatie** (locatie van alle tafels kiezen, wijzigen of wissen) en **Verwijder**.
 - **Spelers**: speler toevoegen (in de pool of niet) en per speler **Wijzig** voor naam, status (*In de pool*, *Actief, niet in de pool* of *Inactief*) en andere schrijfwijzen.
 - **Locaties**: locatie toevoegen, de naam wijzigen, en actief of inactief zetten (inactief is niet kiesbaar bij een nieuwe speeldag).
 - **Seizoenen**: lijst met status en aantal speeldagen, **Nieuw seizoen starten** en het laatst afgesloten seizoen heropenen (zie [Seizoenen en prijzen](#seizoenen-en-prijzen)).
@@ -156,7 +158,7 @@ Spelers- en locatiebeheer werkt alleen met een actieve ID-versie (`manillen_core
 ### Bewaren, vervangen en verwijderen
 
 - Een speeldag bewaren vraagt altijd een datum; de app valt nooit terug op de datum van de server. Spelers en locatie worden opgezocht vóór er iets geschreven wordt, zodat een fout nooit half bewaarde gegevens achterlaat, zoals opgehoogde paartellingen zonder speeldag.
-- **Vervangen** (alleen zonder scores) verwijdert de oude tafels en reservenamen van die dag, past de paartellingen aan en bewaart de nieuwe indeling, in één stap.
+- **Vervangen** (alleen zonder scores) verwijdert de oude tafels en reservenamen van die dag, past de paartellingen aan en bewaart de nieuwe indeling, in één stap. Bij **Spelers wijzigen** blijven de reservenamen behouden waar dat kan (`carry_over_reserves`).
 - **Verwijder** toont vooraf hoeveel tafels, spellen met scores en reservenamen weggaan, en verwijdert ze samen, met de paartellingen.
 - Bij vervangen en verwijderen komen de verwijderde rijen eerst als JSON in de map `verwijderd/` van de datastore, zodat ze hersteld kunnen worden (`manillen_core/playday_admin.py`).
 
@@ -191,7 +193,7 @@ Ze zoekt lokaal: vanuit 24 geschudde startindelingen wisselt ze telkens twee spe
 3. reservetafels eerlijk rondlaten gaan: wie al vaker aan een tafel met een reserve zat (`pairings_history.csv`), krijgt voorrang op een volledige tafel;
 4. herhalingen zo dun mogelijk gespreid (de som van de kwadraten).
 
-Paren met een reserve tellen niet mee. Dezelfde spelers en geschiedenis geven altijd dezelfde voorstellen. De app toont de vijf beste verschillende indelingen; de score in de keuzelijst is het hoogste aantal keer samen (criterium 1). Een wissel wordt incrementeel doorgerekend, zodat een indeling voor 20 spelers ongeveer 0,1 s duurt.
+Paren met een reserve tellen niet mee, en bij het opnieuw indelen van een bestaande speeldag telt de oude indeling van die dag ook niet mee. Dezelfde spelers en geschiedenis geven altijd dezelfde voorstellen. De app toont de vijf beste verschillende indelingen; de score in de keuzelijst is het hoogste aantal keer samen (criterium 1). Een wissel wordt incrementeel doorgerekend, zodat een indeling voor 20 spelers ongeveer 0,1 s duurt.
 
 ### Spellen, scores en tussenstand
 

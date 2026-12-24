@@ -10,6 +10,7 @@ from shiny import App, Inputs, Outputs, Session, reactive, render, ui
 from data_paths import DATA_DIR, active_data_dir, data_path
 from manillen_core.data_problems import REPAIRABLE, dutch_error, explain_data_problem
 from manillen_core.playday_admin import (
+    carry_over_reserves,
     delete_playday,
     describe_existing_playday,
     playday_summary,
@@ -224,6 +225,34 @@ def _score_progress(play_date, tables=None):
     return complete, len(tables)
 
 
+def _scored_dates():
+    """Dates with at least one saved game: their tables can no longer change."""
+    return {row["Date"] for row in load_scores(str(SCORES_FILE))}
+
+
+def _playday_players(play_date):
+    """The players at the tables of a saved playday, without the reserve slots."""
+    return sorted(
+        (
+            player
+            for _, table in _read_history().get(play_date, [])
+            for player in table
+            if not is_reserve_reference(player)
+        ),
+        key=str.casefold,
+    )
+
+
+def _change_players_button(play_date, label="Spelers"):
+    return ui.tags.button(
+        label,
+        type="button",
+        class_="btn secondary-button",
+        aria_label=f"{label}: speeldag {play_date} wijzigen",
+        onclick=_js_input("change_playday", play_date),
+    )
+
+
 def _js_input(name, value):
     """onclick code that sends ``value`` to the Shiny input ``name`` as an event.
 
@@ -353,6 +382,9 @@ def _today_view(today, publication):
             1, "Indeling bewaard",
             f"{len(tables)} {table_label}" + (f" · {location}" if location else ""),
             True,
+            None if focus in _scored_dates() else ui.div(
+                _change_players_button(focus, "Spelers wijzigen"), class_="action-row",
+            ),
         ),
         _today_step(
             2, "Scorebladen", sheet_detail, sheet is not None,
@@ -409,6 +441,7 @@ def _admin_playdays(season=None):
         return ui.div("Geen speeldagen in dit seizoen.", class_="empty-state")
     locations = load_pairing_locations(HISTORY_FILE, REFERENCE_ADAPTER)
     today = _today().isoformat()
+    scored = _scored_dates()
     rows = []
     for play_date in sorted(history, reverse=True):
         tables = history[play_date]
@@ -426,6 +459,7 @@ def _admin_playdays(season=None):
             ),
             ui.div(
                 _goto_button("Scores", TAB_SCORES, play_date),
+                None if play_date in scored else _change_players_button(play_date),
                 ui.tags.button(
                     "Locatie",
                     type="button",
@@ -699,7 +733,7 @@ def player_selector(player_names, selected=None):
         )
 
 
-def _table_cards(config, score=None):
+def _table_cards(config, score=None, title="Indeling"):
     cards = []
     for number, table in enumerate(config, start=1):
         cards.append(
@@ -709,7 +743,7 @@ def _table_cards(config, score=None):
                 class_="table-card",
             )
         )
-    heading = ui.div(f"Score {score}" if score is not None else "Indeling", class_="score-label")
+    heading = ui.div(f"Score {score}" if score is not None else title, class_="score-label")
     return ui.div(heading, ui.div(*cards, class_="tables-grid"), class_="configuration")
 
 
@@ -951,22 +985,28 @@ def app_ui(request):
                         ui.h1("Speeldag opmaken"),
                         ui.div(
                             ui.div(
-                                _dutch_date_input("play_date", "Speeldatum", value=_today()),
-                                ui.input_selectize(
-                                    "play_location",
-                                    "Locatie",
-                                    {
-                                        "": "Kies een bestaande locatie of typ een nieuwe",
-                                        **_location_choices(),
-                                    },
-                                    selected="",
-                                    options=_location_options(),
-                                ),
-                                ui.input_select(
-                                    "play_season",
-                                    "Seizoen",
-                                    season_choices,
-                                    selected=active_season["Season"],
+                                ui.output_ui("change_banner"),
+                                # Hidden (CSS) while the players of a saved
+                                # playday change: that day keeps all three.
+                                ui.div(
+                                    _dutch_date_input("play_date", "Speeldatum", value=_today()),
+                                    ui.input_selectize(
+                                        "play_location",
+                                        "Locatie",
+                                        {
+                                            "": "Kies een bestaande locatie of typ een nieuwe",
+                                            **_location_choices(),
+                                        },
+                                        selected="",
+                                        options=_location_options(),
+                                    ),
+                                    ui.input_select(
+                                        "play_season",
+                                        "Seizoen",
+                                        season_choices,
+                                        selected=active_season["Season"],
+                                    ),
+                                    class_="new-playday-fields",
                                 ),
                                 ui.output_ui("player_selector_ui"),
                                 ui.input_action_button("generate", "Genereer indeling", class_="btn-primary"),
@@ -1142,6 +1182,11 @@ def app_ui(request):
 def server(input: Inputs, output: Outputs, session: Session):
     configuration_state = reactive.Value[list[tuple[int, list[tuple[str, ...]]]]]([])
     selected_config = reactive.Value[int | None](None)
+    # The players the shown proposals were made for.
+    generated_for = reactive.Value[frozenset](frozenset())
+    # The saved playday whose players are being changed; None for a new one.
+    changing = reactive.Value[str | None](None)
+    layout_refresh = reactive.Value(0)
     generation_message = reactive.Value[tuple[str, str] | None](None)
     # The sheet made in this session and its error belong to one date (R-10).
     scoreblad_made = reactive.Value[tuple[str, str] | None](None)
@@ -1235,6 +1280,8 @@ def server(input: Inputs, output: Outputs, session: Session):
         target = input.goto() or {}
         tab = target.get("tab")
         play_date = target.get("date") or ""
+        if tab == TAB_DAY and changing():
+            stop_changing()
         if play_date and play_date in _history_dates():
             if tab == TAB_SHEETS:
                 ui.update_select("score_date", selected=play_date)
@@ -1273,7 +1320,75 @@ def server(input: Inputs, output: Outputs, session: Session):
     def player_selector_ui():
         registry_refresh()
         selectable, pool = _selectable_players()
-        return player_selector(selectable, selected=pool)
+        play_date = changing()
+        if not play_date:
+            return player_selector(selectable, selected=pool)
+        # Someone who left the pool since then can still play this day.
+        present = _playday_players(play_date)
+        return player_selector(
+            sorted({*selectable, *present}, key=str.casefold), selected=present,
+        )
+
+    def stop_changing():
+        changing.set(None)
+        configuration_state.set([])
+        selected_config.set(None)
+        generation_message.set(None)
+
+    @reactive.effect
+    @reactive.event(input.change_playday)
+    def change_playday():
+        play_date = input.change_playday()
+        if play_date not in _history_dates():
+            return
+        stop_changing()
+        saved_date.set(None)
+        changing.set(play_date)
+        ui.update_navset("tabs", selected=TAB_DAY)
+
+    @reactive.effect
+    @reactive.event(input.stop_change)
+    def cancel_change():
+        stop_changing()
+
+    @reactive.effect
+    def forget_deleted_change():
+        history_refresh()
+        play_date = changing()
+        if play_date and play_date not in _history_dates():
+            stop_changing()
+
+    @render.ui
+    def change_banner():
+        play_date = changing()
+        if not play_date:
+            return ui.HTML("")
+        return ui.div(
+            ui.h2(f"Spelers van {play_date} wijzigen"),
+            ui.p(
+                "Haal afzeggers weg met × of voeg spelers toe, en genereer daarna een "
+                "nieuwe indeling. Tekorten worden aangevuld met reserves. De bewaarde "
+                "indeling blijft gelden tot je bevestigt."
+            ),
+            ui.tags.button(
+                "Stoppen met wijzigen",
+                type="button",
+                class_="btn secondary-button",
+                onclick=_js_input("stop_change", True),
+            ),
+            class_="change-banner",
+        )
+
+    @reactive.effect
+    @reactive.event(input.selected_players)
+    def forget_outdated_proposals():
+        """Proposals made for other players can no longer be saved."""
+        if configuration_state() and frozenset(input.selected_players() or []) != generated_for():
+            configuration_state.set([])
+            selected_config.set(None)
+            generation_message.set((
+                "info", "De spelers zijn gewijzigd. Genereer de indeling opnieuw.",
+            ))
 
     @render.ui
     def registry_status():
@@ -1534,9 +1649,12 @@ def server(input: Inputs, output: Outputs, session: Session):
             pool, _, _ = create_player_pool(selected)
             results = make_groups_greedy(
                 pool, 4, str(CSV_PAIRINGS), max_configs=5, history_filename=str(HISTORY_FILE),
+                # The tables being replaced are no earlier games together.
+                exclude_date=changing() or _chosen_play_date(),
             )
             if not results:
                 raise ValueError("Er kon geen geldige indeling worden gevonden.")
+            generated_for.set(frozenset(selected))
             configuration_state.set(results)
             selected_config.set(0)
             saved_date.set(None)
@@ -1575,7 +1693,12 @@ def server(input: Inputs, output: Outputs, session: Session):
     def configurations():
         results = configuration_state()
         if not results:
-            return ui.HTML("")
+            play_date = changing()
+            if not play_date:
+                return ui.HTML("")
+            history_refresh()
+            tables = [table for _, table in _read_history().get(play_date, [])]
+            return _table_cards(tables, title="Huidige indeling")
         index = selected_config() or 0
         index = index if index < len(results) else 0
         score, config = results[index]
@@ -1598,6 +1721,9 @@ def server(input: Inputs, output: Outputs, session: Session):
         results = configuration_state()
         if not results:
             generation_message.set(("error", "Genereer eerst een indeling."))
+            return
+        if changing():
+            confirm_change(changing(), results[selected_config() or 0][1])
             return
         play_date = _chosen_play_date()
         if not play_date:
@@ -1651,6 +1777,90 @@ def server(input: Inputs, output: Outputs, session: Session):
             )
         )
 
+    def confirm_change(play_date, config):
+        """Ask before the new tables of a changed playday replace the old ones."""
+        old = set(_playday_players(play_date))
+        new = {player for table in config for player in table if not is_reserve_reference(player)}
+        reserves = sum(1 for table in config for player in table if is_reserve_reference(player))
+        _, dropped = carry_over_reserves(
+            get_reserve_assignments(play_date, RESERVE_ASSIGNMENTS_FILE), config,
+        )
+        lines = [
+            f"{label}: {', '.join(sorted(names, key=str.casefold))}"
+            for label, names in (("Weg", old - new), ("Erbij", new - old)) if names
+        ] or ["Dezelfde spelers, met een nieuwe indeling."]
+        lines.append(
+            f"{_count_label(len(config), 'tafel', 'tafels')}, "
+            f"{_count_label(reserves, 'reserve', 'reserves')} nodig."
+        )
+        if dropped:
+            lines.append(f"Niet meer nodig als reserve: {', '.join(dropped)}.")
+        ui.modal_show(ui.modal(
+            ui.h4(f"Indeling van {play_date} vervangen?"),
+            ui.tags.ul(*[ui.tags.li(line) for line in lines]),
+            ui.p(
+                "Locatie en seizoen blijven gelijk. Een kopie van de oude indeling komt "
+                "in de map verwijderd/ op de NAS."
+            ),
+            ui.div(
+                ui.input_action_button("confirm_change", "Ja, vervang", class_="btn-success"),
+                ui.input_action_button("cancel_save", "Annuleren"),
+                class_="d-flex gap-2 flex-wrap",
+            ),
+            easy_close=False,
+            footer=None,
+        ))
+
+    @reactive.effect
+    @reactive.event(input.confirm_change)
+    def save_change():
+        play_date = changing()
+        if not play_date or not configuration_state():
+            return
+        try:
+            _, config = configuration_state()[selected_config() or 0]
+            record = next(
+                (row for row in load_pairing_records(HISTORY_FILE, REFERENCE_ADAPTER)
+                 if row["Date"] == play_date),
+                None,
+            )
+            if record is None:
+                raise ValueError(f"Speeldag {play_date} bestaat niet meer.")
+            update_pairs_in_csv(
+                config,
+                str(CSV_PAIRINGS),
+                history_filename=str(HISTORY_FILE),
+                play_date=play_date,
+                season=record["Season"],
+                location=record["Location"],
+                replace=True,
+                keep_reserve_names=True,
+            )
+        except Exception as error:
+            generation_message.set(("error", f"Opslaan mislukt: {_error_message(error)}"))
+            return
+        finally:
+            ui.modal_remove()
+        text = f"De indeling van {play_date} is vervangen."
+        kind = "success"
+        # A sheet made earlier still has the old tables.
+        if _scoreblad_file_for_date(play_date):
+            try:
+                scoreblad_made.set((play_date, make_sheet(play_date)))
+                text += " De scorebladen zijn opnieuw gemaakt; druk ze opnieuw af."
+            except Exception as error:
+                kind = "error"
+                text += (
+                    " De scorebladen zijn NIET bijgewerkt en tonen nog de oude indeling: "
+                    f"{_error_message(error)}"
+                )
+        stop_changing()
+        generation_message.set((kind, f"{text} Publiceer om ook de publieke site bij te werken."))
+        saved_date.set(play_date)
+        preferred_date.set(play_date)
+        layout_refresh.set(layout_refresh() + 1)
+        history_refresh.set(history_refresh() + 1)
+
     @reactive.effect
     @reactive.event(input.cancel_save)
     def cancel_save():
@@ -1692,6 +1902,7 @@ def server(input: Inputs, output: Outputs, session: Session):
             configuration_state.set([])
             saved_date.set(play_date)
             preferred_date.set(play_date)
+            layout_refresh.set(layout_refresh() + 1)
             history_refresh.set(history_refresh() + 1)
         except Exception as error:
             generation_message.set(("error", f"Opslaan mislukt: {_error_message(error)}"))
@@ -2172,6 +2383,7 @@ def server(input: Inputs, output: Outputs, session: Session):
 
     @render.ui
     def reserve_fields():
+        layout_refresh()
         play_date = input.score_date()
         count = reserve_count_for_date(play_date)
         if count == 0:
@@ -2209,6 +2421,7 @@ def server(input: Inputs, output: Outputs, session: Session):
 
     @render.ui
     def reserve_controls():
+        layout_refresh()
         play_date = input.score_date()
         if reserve_count_for_date(play_date) == 0:
             return ui.HTML("")
@@ -2274,6 +2487,19 @@ def server(input: Inputs, output: Outputs, session: Session):
         kind, text = message
         return ui.div(text, class_=f"status {'error-status' if kind == 'error' else ''}")
 
+    def make_sheet(play_date):
+        """Make the sheet from the saved tables and reserve names; return its path."""
+        reserves = get_reserve_assignments(play_date, RESERVE_ASSIGNMENTS_FILE)
+        return fill_scorebladen_from_history(
+            play_date=play_date,
+            history_filename=str(HISTORY_FILE),
+            template_filename=str(SCOREBLAD_TEMPLATE),
+            output_dir=str(SCOREBLAD_OUTPUT_DIR),
+            reserve1=reserves.get("Reserve 1"),
+            reserve2=reserves.get("Reserve 2"),
+            reserve3=reserves.get("Reserve 3"),
+        )
+
     @reactive.effect
     @reactive.event(input.make_scorebladen)
     def create_scorebladen():
@@ -2296,17 +2522,8 @@ def server(input: Inputs, output: Outputs, session: Session):
             return
         show_saved_reserves(play_date)
         history_refresh.set(history_refresh() + 1)
-        reserves = get_reserve_assignments(play_date, RESERVE_ASSIGNMENTS_FILE)
         try:
-            path = fill_scorebladen_from_history(
-                play_date=play_date,
-                history_filename=str(HISTORY_FILE),
-                template_filename=str(SCOREBLAD_TEMPLATE),
-                output_dir=str(SCOREBLAD_OUTPUT_DIR),
-                reserve1=reserves.get("Reserve 1"),
-                reserve2=reserves.get("Reserve 2"),
-                reserve3=reserves.get("Reserve 3"),
-            )
+            path = make_sheet(play_date)
         except (OSError, ValueError) as error:
             scoreblad_error.set((play_date, f"Scorebladen maken mislukt: {error}"))
             return
