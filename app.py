@@ -44,10 +44,13 @@ from manillen_core.data_helpers import (
     load_pairing_history,
     load_pairing_locations,
     load_pairing_records,
+    load_reserve_assignments,
 )
 from manillen_core import registry_admin
 from manillen_core.reference_adapter import ReferenceAdapter
 from manillen_core.reference_helpers import is_reserve_reference
+from manillen_core.reserve_placement import PlacementError, load_placement
+from manillen_core.safe_write import DataWriteError
 from manillen_core.season_helpers import (
     append_season_and_close_current,
     compute_tool_awards,
@@ -733,6 +736,35 @@ def player_selector(player_names, selected=None):
         )
 
 
+def _join_names(names):
+    names = list(names)
+    return " en ".join([", ".join(names[:-1]), names[-1]] if len(names) > 1 else names)
+
+
+def _placement_list(reserves):
+    """Per reserve the table, the table-mates and who they already sat with."""
+    return ui.tags.ul(*[
+        ui.tags.li(
+            ui.strong(row["name"]),
+            f" aan tafel {row['table']} met {_join_names(row['mates'])}",
+            ui.span(
+                "Eerder samen: "
+                + ", ".join(f"{name} ({count}×)" for name, count in row["met"].items())
+                if row["met"] else "Zat nog met niemand van hen samen",
+                class_="placement-met" + (" has-met" if row["met"] else ""),
+            ),
+        )
+        for row in reserves
+    ], class_="placement-list")
+
+
+def _swap_text(moves):
+    return " ".join(
+        f"{move['name']} gaat van tafel {move['from']} naar tafel {move['to']}."
+        for move in moves
+    )
+
+
 def _table_cards(config, score=None, title="Indeling"):
     cards = []
     for number, table in enumerate(config, start=1):
@@ -1041,6 +1073,7 @@ def app_ui(request):
                             ui.output_ui("reserve_fields"),
                         ),
                         ui.output_ui("reserve_warning"),
+                        ui.output_ui("reserve_advice"),
                         ui.output_ui("reserve_controls"),
                         ui.output_ui("scoreblad_actions"),
                         ui.output_ui("scoreblad_status"),
@@ -1198,6 +1231,7 @@ def server(input: Inputs, output: Outputs, session: Session):
     publish_running = reactive.Value(False)
     reserve_message = reactive.Value[tuple[str, str] | None](None)
     season_message = reactive.Value[tuple[str, str] | None](None)
+    pending_swap = reactive.Value[dict | None](None)
     pending_delete = reactive.Value[str | None](None)
     saved_date = reactive.Value[str | None](None)
     playday_message = reactive.Value[tuple[str, str] | None](None)
@@ -1811,6 +1845,38 @@ def server(input: Inputs, output: Outputs, session: Session):
             footer=None,
         ))
 
+    def _replace_saved_tables(play_date, config):
+        """Save new tables for a playday; return the message kind and text."""
+        record = next(
+            (row for row in load_pairing_records(HISTORY_FILE, REFERENCE_ADAPTER)
+             if row["Date"] == play_date),
+            None,
+        )
+        if record is None:
+            raise ValueError(f"Speeldag {play_date} bestaat niet meer.")
+        update_pairs_in_csv(
+            config,
+            str(CSV_PAIRINGS),
+            history_filename=str(HISTORY_FILE),
+            play_date=play_date,
+            season=record["Season"],
+            location=record["Location"],
+            replace=True,
+            keep_reserve_names=True,
+        )
+        text = f"De indeling van {play_date} is vervangen."
+        # A sheet made earlier still has the old tables.
+        if _scoreblad_file_for_date(play_date):
+            try:
+                scoreblad_made.set((play_date, make_sheet(play_date)))
+                text += " De scorebladen zijn opnieuw gemaakt; druk ze opnieuw af."
+            except Exception as error:
+                return "error", (
+                    f"{text} De scorebladen zijn NIET bijgewerkt en tonen nog de oude "
+                    f"indeling: {_error_message(error)}"
+                )
+        return "success", text
+
     @reactive.effect
     @reactive.event(input.confirm_change)
     def save_change():
@@ -1819,41 +1885,12 @@ def server(input: Inputs, output: Outputs, session: Session):
             return
         try:
             _, config = configuration_state()[selected_config() or 0]
-            record = next(
-                (row for row in load_pairing_records(HISTORY_FILE, REFERENCE_ADAPTER)
-                 if row["Date"] == play_date),
-                None,
-            )
-            if record is None:
-                raise ValueError(f"Speeldag {play_date} bestaat niet meer.")
-            update_pairs_in_csv(
-                config,
-                str(CSV_PAIRINGS),
-                history_filename=str(HISTORY_FILE),
-                play_date=play_date,
-                season=record["Season"],
-                location=record["Location"],
-                replace=True,
-                keep_reserve_names=True,
-            )
+            kind, text = _replace_saved_tables(play_date, config)
         except Exception as error:
             generation_message.set(("error", f"Opslaan mislukt: {_error_message(error)}"))
             return
         finally:
             ui.modal_remove()
-        text = f"De indeling van {play_date} is vervangen."
-        kind = "success"
-        # A sheet made earlier still has the old tables.
-        if _scoreblad_file_for_date(play_date):
-            try:
-                scoreblad_made.set((play_date, make_sheet(play_date)))
-                text += " De scorebladen zijn opnieuw gemaakt; druk ze opnieuw af."
-            except Exception as error:
-                kind = "error"
-                text += (
-                    " De scorebladen zijn NIET bijgewerkt en tonen nog de oude indeling: "
-                    f"{_error_message(error)}"
-                )
         stop_changing()
         generation_message.set((kind, f"{text} Publiceer om ook de publieke site bij te werken."))
         saved_date.set(play_date)
@@ -2418,6 +2455,138 @@ def server(input: Inputs, output: Outputs, session: Session):
         if not warnings:
             return ui.HTML("")
         return ui.div(*warnings, class_="score-warning")
+
+    @reactive.calc
+    def reserve_placement():
+        """Where the entered reserves sit best; None when there is nothing to place."""
+        history_refresh()
+        score_refresh()
+        play_date = input.score_date()
+        assigned = rendered_reserve_assignments(play_date) if play_date else None
+        # A playday with scores is played: its reserves no longer move.
+        if not assigned or play_date in _scored_dates():
+            return None
+        records = load_pairing_records(HISTORY_FILE, REFERENCE_ADAPTER)
+        tables = [table for _, table in _read_history().get(play_date, [])]
+        return {
+            "date": play_date,
+            "assigned": assigned,
+            "saved_tables": tables,
+            **load_placement(
+                play_date, tables, assigned, load_pair_counts(str(CSV_PAIRINGS)), records,
+                load_reserve_assignments(RESERVE_ASSIGNMENTS_FILE), REFERENCE_ADAPTER,
+            ),
+        }
+
+    @render.ui
+    def reserve_advice():
+        try:
+            placement = reserve_placement()
+        except PlacementError as error:
+            return ui.div(str(error), class_="score-warning", role="status")
+        if placement is None:
+            return ui.HTML("")
+        best, swap = placement["best"], placement["swap"]
+        cards = [ui.div(
+            ui.h3("Nu ingevuld"),
+            _placement_list(placement["current"]),
+            None if best else ui.p("Dit is de beste plaatsing met deze tafels."),
+            class_="placement-card",
+        )]
+        if best:
+            cards.append(ui.div(
+                ui.h3("Beter, met dezelfde tafels"),
+                _placement_list(best["reserves"]),
+                ui.tags.button(
+                    "Neem plaatsing over", type="button", class_="btn secondary-button",
+                    onclick=_js_input("apply_placement", placement["date"]),
+                ),
+                class_="placement-card",
+            ))
+        if swap:
+            cards.append(ui.div(
+                ui.h3("Of met een wissel aan de tafels"),
+                ui.p(_swap_text(swap["moves"])),
+                _placement_list(swap["reserves"]),
+                ui.tags.button(
+                    "Kies deze wissel", type="button", class_="btn secondary-button",
+                    onclick=_js_input("request_swap", placement["date"]),
+                ),
+                class_="placement-card",
+            ))
+        return ui.tags.section(
+            ui.h2("Wie zit best waar?"),
+            ui.div(*cards, class_="placement-cards"),
+            class_="reserve-advice",
+            aria_live="polite",
+        )
+
+    @reactive.effect
+    @reactive.event(input.apply_placement)
+    def apply_placement():
+        """Put the better placement in the fields; saving stays a separate step."""
+        placement = reserve_placement()
+        if not placement or not placement["best"] or placement["date"] != input.apply_placement():
+            return
+        for slot_number in range(1, reserve_count_for_date(placement["date"]) + 1):
+            name = placement["best"]["assigned"].get(f"Reserve {slot_number}", "")
+            ui.update_selectize(
+                f"reserve{slot_number}", choices=_reserve_choices(name), selected=name,
+            )
+        reserve_message.set(None)
+
+    @reactive.effect
+    @reactive.event(input.request_swap)
+    def request_swap():
+        placement = reserve_placement()
+        if not placement or not placement["swap"] or placement["date"] != input.request_swap():
+            return
+        pending_swap.set(placement)
+        ui.modal_show(ui.modal(
+            ui.h4(f"Tafels van {placement['date']} wijzigen?"),
+            ui.p(_swap_text(placement["swap"]["moves"])),
+            _placement_list(placement["swap"]["reserves"]),
+            ui.p(
+                "De nieuwe tafels en de reservenamen worden meteen bewaard. Een kopie van de "
+                "oude indeling komt in de map verwijderd/ op de NAS."
+            ),
+            ui.div(
+                ui.input_action_button("confirm_swap", "Ja, wissel", class_="btn-success"),
+                ui.input_action_button("cancel_save", "Annuleren"),
+                class_="d-flex gap-2 flex-wrap",
+            ),
+            easy_close=False,
+            footer=None,
+        ))
+
+    @reactive.effect
+    @reactive.event(input.confirm_swap)
+    def save_swap():
+        placement = pending_swap()
+        if not placement:
+            return
+        play_date = placement["date"]
+        try:
+            if play_date in _scored_dates():
+                raise DataWriteError(
+                    f"Speeldag {play_date} heeft al scores; de tafels blijven zoals ze zijn."
+                )
+            tables = [table for _, table in _read_history().get(play_date, [])]
+            if tables != placement["saved_tables"]:
+                raise DataWriteError(
+                    "De tafels zijn intussen gewijzigd. Bekijk het nieuwe voorstel."
+                )
+            # The new tables carry the reserve labels, so each name keeps its slot.
+            save_reserve_assignments(play_date, placement["assigned"], RESERVE_ASSIGNMENTS_FILE)
+            kind, text = _replace_saved_tables(play_date, placement["swap"]["tables"])
+            reserve_message.set((kind, f"{text} Publiceer om ook de publieke site bij te werken."))
+        except Exception as error:
+            reserve_message.set(("error", f"Wisselen mislukt: {_error_message(error)}"))
+        finally:
+            pending_swap.set(None)
+            ui.modal_remove()
+        layout_refresh.set(layout_refresh() + 1)
+        history_refresh.set(history_refresh() + 1)
 
     @render.ui
     def reserve_controls():

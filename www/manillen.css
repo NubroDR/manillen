@@ -181,6 +181,18 @@ button, .btn { min-height: 44px; border-radius: var(--radius); font-weight: 700;
 .score-warning { border-color: var(--gold); background: var(--gold-soft); color: var(--gold); }
 .score-error, .error-status { border-color: var(--danger); background: var(--danger-soft); color: var(--danger); }
 
+/* Scorebladen: where the reserves sit best */
+.reserve-advice { margin: var(--space-2) 0 var(--space-3); }
+.reserve-advice h2 { margin: 0 0 var(--space-1); font-size: 1.15rem; }
+.placement-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: var(--space-2); }
+.placement-card { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: var(--space-1); padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-muted); overflow-wrap: anywhere; }
+.placement-card h3 { margin: 0; font-size: 1rem; font-weight: 700; }
+.placement-card p { margin: 0; }
+.placement-card .btn { margin-top: auto; }
+.placement-list { display: grid; gap: var(--space-1); margin: 0 0 var(--space-1); padding: 0; list-style: none; }
+.placement-met { display: block; color: var(--muted); font-size: .9rem; }
+.placement-met.has-met { color: var(--gold); }
+
 /* Modals */
 .modal-content { border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
 .modal-body p { color: var(--muted); }

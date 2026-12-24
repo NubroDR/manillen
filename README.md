@@ -36,6 +36,7 @@ Alle berekeningen (klassementen, prijzen, profielen) gebeuren in Python, in `man
 │   ├── reference_adapter.py    #   ID's ↔ namen
 │   ├── reference_helpers.py    #   naamnormalisatie, name_key, nieuwe ID's
 │   ├── registry_admin.py       #   spelers- en locatiebeheer
+│   ├── reserve_placement.py    #   beste tafel voor elke reserve
 │   ├── safe_write.py           #   gevalideerd en veilig schrijven
 │   ├── score_helpers.py        #   scores, tussenstand en tafelstand
 │   ├── season_helpers.py       #   seizoenen, prijzen en Hall of Fame
@@ -122,6 +123,9 @@ De beheer-app is mobile-first en heeft vijf tabbladen. De pagina wordt per bezoe
 
 - Per reserveplaats is er een keuzelijst voor de speler die ze innam: de actieve spelers die niet in de pool zitten. Een andere naam typen kan ook ("Andere naam: …"). In een ID-versie moet dat een geregistreerde speler zijn; anders verschijnt "… is geen geregistreerde speler. Voeg die eerst toe in Beheer > Spelers (actief, niet in de pool) en bewaar dan opnieuw." en wordt er niets bewaard. Is de naam die van een poolspeler, dan waarschuwt de app.
 - Wijken de velden af van wat bewaard is, dan staat er **Niet bewaard**. Reservenamen worden alleen hier bewaard, met **Bewaar reservenamen** of **Genereer scorebladen**, zodat namen nooit onder een verkeerde datum terechtkomen.
+- **Wie zit best waar?** verschijnt zodra er een reservenaam ingevuld is, op een speeldag zonder scores. Per reserve staat er de tafel, de tafelgenoten en met wie die al samen zat (*Eerder samen: Frederik (1×)*). De organisator kiest zelf wie komt; de app geeft hoogstens twee voorstellen (zie [Plaatsing van reserves](#plaatsing-van-reserves)):
+  - **Beter, met dezelfde tafels**: de namen anders over de reserveplaatsen verdeeld. **Neem plaatsing over** vult de velden in; bewaren blijft een aparte stap.
+  - **Of met een wissel aan de tafels**: één wissel die herhalingen vermijdt. **Kies deze wissel** vraagt een bevestiging en bewaart dan de nieuwe tafels en de reservenamen; al gemaakte scorebladen worden opnieuw gemaakt.
 - **Genereer scorebladen** maakt `Scorebladen/scorebladenJJJJMMDD.xlsx` in de datastore, met per tafel een blad met de drie spellen, en niet meer bladen dan er tafels zijn. Reserveplaatsen krijgen een afwijkende opmaak. Status en download horen altijd bij de gekozen speeldag.
 - Bij het publiceren maakt de app de scorebladen van elke speeldag van het actieve seizoen zonder scores opnieuw, met de bewaarde indeling en reservenamen, en zet ze op de publieke site (zie [Speeldagen](#paginas)). Bewaar dus eerst de reservenamen en publiceer daarna; verander je nog iets, publiceer dan opnieuw.
 - Het sjabloon `Scorebladen.xlsx` heeft de bladen "Tafel 1" tot "Tafel 4". Bladen van tafels die er die dag niet zijn, laat de app weg. Voor tafel 5 en verder kopieert de app het lege blad "Tafel 1" met zijn afdrukinstellingen; de titel (A1) krijgt het eigen tafelnummer en een themakleur die nog geen ander blad gebruikt. Het sjabloon zelf blijft ongewijzigd.
@@ -193,7 +197,14 @@ Ze zoekt lokaal: vanuit 24 geschudde startindelingen wisselt ze telkens twee spe
 3. reservetafels eerlijk rondlaten gaan: wie al vaker aan een tafel met een reserve zat (`pairings_history.csv`), krijgt voorrang op een volledige tafel;
 4. herhalingen zo dun mogelijk gespreid (de som van de kwadraten).
 
-Paren met een reserve tellen niet mee, en bij het opnieuw indelen van een bestaande speeldag telt de oude indeling van die dag ook niet mee. Dezelfde spelers en geschiedenis geven altijd dezelfde voorstellen. De app toont de vijf beste verschillende indelingen; de score in de keuzelijst is het hoogste aantal keer samen (criterium 1). Een wissel wordt incrementeel doorgerekend, zodat een indeling voor 20 spelers ongeveer 0,1 s duurt.
+Paren met een reserve tellen hier niet mee, en bij het opnieuw indelen van een bestaande speeldag telt de oude indeling van die dag ook niet mee. Dezelfde spelers en geschiedenis geven altijd dezelfde voorstellen. De app toont de vijf beste verschillende indelingen; de score in de keuzelijst is het hoogste aantal keer samen (criterium 1). Een wissel wordt incrementeel doorgerekend, zodat een indeling voor 20 spelers ongeveer 0,1 s duurt.
+
+### Plaatsing van reserves
+
+`manillen_core/reserve_placement.py` telt hoe vaak een reserve al met iemand aan tafel zat, over alle seizoenen: als gewone speler (`pairings.csv`) en als reserve (de namen in `reserve_assignments.csv` bij de tafels van `pairings_history.csv`). De speeldag zelf telt niet mee. Er wordt niets extra opgeslagen, en de publieke site toont deze telling niet.
+
+- **Zelfde tafels**: van alle verdelingen van de ingevulde namen over de reserveplaatsen wint die met het laagste hoogste aantal keer samen, dan de minste paren op dat aantal, dan de laagste som van de kwadraten. Een even goede verdeling wordt niet voorgesteld.
+- **Met een wissel**: twee spelers wisselen van tafel, of één speler ruilt met een reserveplaats (hoogstens één reserve per tafel). Een wissel wordt enkel voorgesteld als hij beter is dan de beste verdeling met dezelfde tafels, zowel voor de reserves als voor alle paren van die speeldag samen. Bij gelijke stand wint de wissel waarbij één speler verhuist, dan die met de eerlijkste reservetafels.
 
 ### Spellen, scores en tussenstand
 
