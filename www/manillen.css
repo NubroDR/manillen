@@ -212,6 +212,10 @@ button, .btn { min-height: 44px; border-radius: var(--radius); font-weight: 700;
 .next-steps p { margin: 0; font-weight: 700; }
 .next-steps .action-row { margin-top: var(--space-1); }
 
+.change-banner { margin-bottom: var(--space-3); padding: var(--space-2); border-left: 4px solid var(--gold); border-radius: 0 var(--radius) var(--radius) 0; background: var(--gold-soft); }
+.change-banner h2 { margin: 0 0 var(--space-1); font-size: 1.15rem; }
+.playday-form:has(.change-banner) .new-playday-fields { display: none; }
+
 /* Vandaag */
 .today-notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-3); padding: var(--space-2); border-left: 4px solid var(--gold); border-radius: 0 var(--radius) var(--radius) 0; background: var(--gold-soft); }
 .today-notice p { margin: 0; color: var(--gold); font-weight: 700; }
@@ -234,7 +238,7 @@ button, .btn { min-height: 44px; border-radius: var(--radius); font-weight: 700;
 .playday-row, .season-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-2); padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-muted); }
 .playday-info { display: grid; gap: 2px; min-width: 0; }
 .playday-location, .playday-meta { color: var(--muted); font-size: .92rem; overflow-wrap: anywhere; }
-.playday-actions { display: flex; gap: var(--space-1); }
+.playday-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .reopen-season { margin-top: var(--space-4); }
 .season-badge { padding: 4px 10px; border-radius: 999px; background: var(--surface); color: var(--muted); font-size: .85rem; font-weight: 700; }
 .season-badge.is-active { background: var(--accent-soft); color: var(--accent); }
@@ -308,7 +312,7 @@ button, .btn { min-height: 44px; border-radius: var(--radius); font-weight: 700;
 
 @media (max-width: 600px) {
   .playday-actions { width: 100%; }
-  .playday-actions .btn { flex: 1 1 0; }
+  .playday-actions .btn { flex: 1 1 40%; }
 }
 
 @media (max-width: 390px) {
